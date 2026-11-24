@@ -690,6 +690,14 @@ export const api = {
   },
 
   createSchedule: async (data: any): Promise<any> => {
+    try {
+      if (await supabaseService.isTableReady('maintenance_schedules')) {
+        return await supabaseService.createSchedule(data);
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
     const res = await fetch('/api/schedules', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -699,6 +707,14 @@ export const api = {
   },
 
   generateDueWorkOrders: async (created_by_id: number): Promise<{ generatedCount: number; generatedCodes: string[] }> => {
+    try {
+      if (await supabaseService.isTableReady('maintenance_schedules')) {
+        return await supabaseService.generateDueWorkOrders(created_by_id);
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
     const res = await fetch('/api/schedules/generate-work-orders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -744,6 +760,13 @@ export const api = {
   },
 
   markAllNotificationsRead: async (userId: number): Promise<any> => {
+    try {
+      if (await supabaseService.isTableReady('notifications')) {
+        await supabaseService.markAllNotificationsRead(userId);
+        return { success: true };
+      }
+    } catch {}
+
     const res = await fetch('/api/notifications/mark-all-read', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -801,6 +824,12 @@ export const api = {
 
   // Reports
   getReportsData: async (startDate?: string, endDate?: string): Promise<any> => {
+    try {
+      if (await supabaseService.isTableReady('work_orders')) {
+        return await supabaseService.getReportsData();
+      }
+    } catch {}
+
     const params = new URLSearchParams();
     if (startDate) params.append('startDate', startDate);
     if (endDate) params.append('endDate', endDate);
@@ -814,12 +843,26 @@ export const api = {
     allPassed: boolean;
     testResults: ACIDTestResult[];
   }> => {
+    try {
+      if (await supabaseService.isTableReady('parts_inventory')) {
+        return await supabaseService.runAcidTests();
+      }
+    } catch {}
+
     const res = await fetch('/api/acid-tests/run', { method: 'POST' });
     return res.json();
   },
 
   // System Clean Reset
   resetSystemClean: async (): Promise<{ success: boolean; message: string }> => {
+    try {
+      if (await supabaseService.isTableReady('work_orders')) {
+        return await supabaseService.resetSystemClean();
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
     const res = await fetch('/api/system/reset-clean', { method: 'POST' });
     if (!res.ok) {
       const err = await res.json();

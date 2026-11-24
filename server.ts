@@ -64,13 +64,17 @@ async function startServer() {
   }
 
   httpServer.listen(Number(PORT), '0.0.0.0', () => {
-    console.log(`⚡ HelioTrack MMS Server running on http://0.0.0.0:${PORT}`);
+    console.log(`⚡ HelioTrack MMS Server running on http://localhost:${PORT}`);
   });
 
-  // Initialize PostgreSQL database, seeds, and admin account without blocking server startup
-  initDb().catch((err) => {
-    console.warn('Database initialization deferred/skipped (Supabase primary mode active):', err?.message || err);
-  });
+  // Only initialize legacy PostgreSQL fallback if SQL_HOST is explicitly provided in environment
+  if (process.env.SQL_HOST) {
+    initDb().catch((err) => {
+      console.warn('Legacy PostgreSQL fallback skipped (Supabase primary mode active):', err?.message || err);
+    });
+  } else {
+    console.log('✓ Running in Supabase primary mode (no local .env PostgreSQL database required).');
+  }
 }
 
 startServer().catch((err) => {
