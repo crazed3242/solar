@@ -33,7 +33,7 @@ export const LoginPage: React.FC = () => {
   const [pendingSuccess, setPendingSuccess] = useState<string | null>(null);
 
   // Combined Account Sign Up Form State
-  const [signupRole, setSignupRole] = useState<'employee' | 'manager'>('employee');
+  const [signupRole, setSignupRole] = useState<'employee' | 'site_engineer' | 'manager'>('employee');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [employeeId, setEmployeeId] = useState('');
@@ -314,7 +314,7 @@ export const LoginPage: React.FC = () => {
                     }}
                     className="text-xs text-slate-400 hover:text-amber-300 transition-colors cursor-pointer"
                   >
-                    New plant employee or manager?{' '}
+                    New employee, site engineer, or manager?{' '}
                     <span className="text-cyan-400 hover:underline font-semibold ml-1">
                       Request Company Account
                     </span>
@@ -329,7 +329,7 @@ export const LoginPage: React.FC = () => {
                 <div className="mb-3.5 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-start gap-2">
                   <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                   <span>
-                    Company access verification: new <strong>Employee</strong> and <strong>Manager</strong> accounts stay locked until approved by an Administrator.
+                    Company access verification: new <strong>Employee</strong>, <strong>Site Engineer</strong>, and <strong>Manager</strong> accounts remain pending until reviewed and approved by an Administrator.
                   </span>
                 </div>
 
@@ -346,18 +346,21 @@ export const LoginPage: React.FC = () => {
                       <select
                         value={signupRole}
                         onChange={(e) => {
-                          const nextRole = e.target.value as 'employee' | 'manager';
+                          const nextRole = e.target.value as 'employee' | 'site_engineer' | 'manager';
                           setSignupRole(nextRole);
-                          if (nextRole === 'manager' && department === 'Electrical Maintenance') {
-                            setDepartment('Plant Operations & Dispatch');
-                          } else if (nextRole === 'employee' && department === 'Plant Operations & Dispatch') {
+                          if (nextRole === 'manager') {
+                            setDepartment('Operations Oversight & Management');
+                          } else if (nextRole === 'site_engineer') {
+                            setDepartment('Site Engineering & Dispatch');
+                          } else {
                             setDepartment('Electrical Maintenance');
                           }
                         }}
                         className="w-full pl-10 pr-3 py-2 bg-slate-950/80 border border-cyan-500/40 rounded-xl text-slate-100 text-xs font-semibold focus:outline-hidden focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20 transition-all h-[38px] cursor-pointer"
                       >
-                        <option value="employee">Employee (Field Technician)</option>
-                        <option value="manager">Manager (Operations, Work Assignment & Inventory)</option>
+                        <option value="employee">Employee (Field Technician & Crew Repairs)</option>
+                        <option value="site_engineer">Site Engineer (Task Assignment & Dispatch)</option>
+                        <option value="manager">Manager (Live Field Oversight, Reviews & Inventory)</option>
                       </select>
                     </div>
                   </div>
@@ -374,7 +377,13 @@ export const LoginPage: React.FC = () => {
                       <input
                         type="text"
                         required
-                        placeholder={signupRole === 'manager' ? 'e.g. Marco Reyes' : 'e.g. Elena Santos'}
+                        placeholder={
+                          signupRole === 'manager'
+                            ? 'e.g. Marco Reyes'
+                            : signupRole === 'site_engineer'
+                              ? 'e.g. Engr. Rafael Cruz'
+                              : 'e.g. Elena Santos'
+                        }
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         className="w-full pl-10 pr-3 py-2 bg-slate-950/80 border border-slate-700/80 rounded-xl text-slate-100 placeholder-slate-500 text-xs focus:outline-hidden focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20 transition-all"
@@ -434,7 +443,8 @@ export const LoginPage: React.FC = () => {
                           <option value="Solar PV Array & DC Systems">PV Array & DC Systems</option>
                           <option value="High Voltage & Substation">High Voltage & Substation</option>
                           <option value="SCADA & Weather Station">SCADA & Weather Station</option>
-                          <option value="Plant Operations & Dispatch">Plant Operations & Dispatch</option>
+                          <option value="Site Engineering & Dispatch">Site Engineering & Dispatch</option>
+                          <option value="Operations Oversight & Management">Operations Oversight & Management</option>
                           <option value="Inventory & Warehouse Management">Inventory & Warehouse Management</option>
                         </select>
                       </div>
@@ -450,7 +460,13 @@ export const LoginPage: React.FC = () => {
                         </div>
                         <input
                           type="text"
-                          placeholder={signupRole === 'manager' ? 'e.g. EMP-MGR-102' : 'e.g. EMP-TEC-105'}
+                          placeholder={
+                            signupRole === 'manager'
+                              ? 'e.g. EMP-MGR-102'
+                              : signupRole === 'site_engineer'
+                                ? 'e.g. EMP-ENG-101'
+                                : 'e.g. EMP-TEC-105'
+                          }
                           value={employeeId}
                           onChange={(e) => setEmployeeId(e.target.value)}
                           className="w-full pl-10 pr-3 py-2 bg-slate-950/80 border border-slate-700/80 rounded-xl text-slate-100 placeholder-slate-500 text-xs font-mono focus:outline-hidden focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20 transition-all h-[38px]"
@@ -542,7 +558,9 @@ export const LoginPage: React.FC = () => {
                       </>
                     ) : (
                       <>
-                        <span>Submit {signupRole === 'manager' ? 'Manager' : 'Employee'} Sign Up for Approval</span>
+                        <span>
+                          Submit {signupRole === 'manager' ? 'Manager' : signupRole === 'site_engineer' ? 'Site Engineer' : 'Employee'} Sign Up for Approval
+                        </span>
                         <ArrowRight className="w-4 h-4" />
                       </>
                     )}

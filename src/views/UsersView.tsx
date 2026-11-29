@@ -136,7 +136,7 @@ export const UsersView: React.FC = () => {
               User & Personnel Management
             </h2>
             <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/10 text-amber-400 border border-amber-500/30 font-bold">
-              Admin • Manager • Employee Roles
+              Admin • Manager • Site Engineer • Employee
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
@@ -214,10 +214,12 @@ export const UsersView: React.FC = () => {
                       className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase font-mono ${
                         pu.role === 'manager'
                           ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                          : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
+                          : pu.role === 'site_engineer'
+                            ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                            : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
                       }`}
                     >
-                      {pu.role === 'technician' ? 'employee' : pu.role}
+                      {pu.role === 'technician' ? 'employee' : pu.role === 'site_engineer' ? 'site engineer' : pu.role}
                     </span>
                     <span className="text-[10px] font-mono text-amber-400">{pu.employee_id}</span>
                   </div>
@@ -283,13 +285,17 @@ export const UsersView: React.FC = () => {
           />
         </div>
 
-        <div className="flex items-center gap-3 text-slate-400 font-mono text-xs">
+        <div className="flex flex-wrap items-center gap-3 text-slate-400 font-mono text-xs">
           <span>
             Admins: <strong className="text-amber-400">{users.filter((u) => u.role === 'admin' && u.status === 'active').length}</strong>
           </span>
           <span>•</span>
           <span>
             Managers: <strong className="text-emerald-400">{users.filter((u) => u.role === 'manager' && u.status === 'active').length}</strong>
+          </span>
+          <span>•</span>
+          <span>
+            Site Engineers: <strong className="text-indigo-400">{users.filter((u) => u.role === 'site_engineer' && u.status === 'active').length}</strong>
           </span>
           <span>•</span>
           <span>
@@ -323,6 +329,7 @@ export const UsersView: React.FC = () => {
               {filteredUsers.map((u) => {
                 const isUserAdmin = u.role === 'admin';
                 const isUserManager = u.role === 'manager';
+                const isUserSiteEng = u.role === 'site_engineer';
                 return (
                   <tr key={u.id} className="hover:bg-slate-800/50 transition-colors">
                     <td className="p-3.5 font-mono text-amber-400 font-bold">{u.employee_id}</td>
@@ -342,9 +349,11 @@ export const UsersView: React.FC = () => {
                           ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                           : isUserManager
                             ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                            : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
+                            : isUserSiteEng
+                              ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                              : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
                       }`}>
-                        {u.role === 'technician' ? 'employee' : u.role}
+                        {u.role === 'technician' ? 'employee' : u.role === 'site_engineer' ? 'site engineer' : u.role}
                       </span>
                     </td>
 
@@ -464,9 +473,10 @@ export const UsersView: React.FC = () => {
                     onChange={(e) => setNewUser({ ...newUser, role: e.target.value as UserRole })}
                     className="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded text-slate-200"
                   >
-                    <option value="employee">Employee</option>
-                    <option value="manager">Manager</option>
-                    <option value="admin">Admin</option>
+                    <option value="employee">Employee (Field Technician)</option>
+                    <option value="site_engineer">Site Engineer (Dispatch & Assignment)</option>
+                    <option value="manager">Manager (Live Oversight & Inventory)</option>
+                    <option value="admin">Admin (Security & Governance)</option>
                   </select>
                 </div>
               </div>

@@ -12,7 +12,7 @@ interface AuthContextType {
     full_name: string;
     email: string;
     password: string;
-    role?: 'employee' | 'manager';
+    role?: 'employee' | 'manager' | 'site_engineer';
     employee_id?: string;
     department?: string;
     phone?: string;
@@ -93,7 +93,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     full_name: string;
     email: string;
     password: string;
-    role?: 'employee' | 'manager';
+    role?: 'employee' | 'manager' | 'site_engineer';
     employee_id?: string;
     department?: string;
     phone?: string;

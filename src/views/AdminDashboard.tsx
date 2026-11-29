@@ -15,10 +15,14 @@ import {
   Sparkles,
   Zap,
   Plus,
-  RotateCcw
+  RotateCcw,
+  Compass,
+  Eye,
+  Flag,
+  MapPin
 } from 'lucide-react';
 import { api } from '../services/api';
-import { WorkOrder, AuditLogItem, isAdminRole, isManagerRole } from '../types';
+import { WorkOrder, AuditLogItem, IssueReport, isAdminRole, isManagerRole, isSiteEngineerRole, getRoleLabel } from '../types';
 import { formatCurrency, formatPHTDateTime, getStatusBadge, getPriorityBadge } from '../utils/formatters';
 import { useAuth } from '../context/AuthContext';
 
@@ -38,23 +42,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const { currentUser } = useAuth();
   const isAdmin = isAdminRole(currentUser?.role);
   const isManager = isManagerRole(currentUser?.role);
+  const isSiteEngineer = isSiteEngineerRole(currentUser?.role);
 
   const [reportsData, setReportsData] = useState<any>(null);
+  const [allWorkOrders, setAllWorkOrders] = useState<WorkOrder[]>([]);
   const [pendingApprovals, setPendingApprovals] = useState<WorkOrder[]>([]);
   const [recentLogins, setRecentLogins] = useState<AuditLogItem[]>([]);
   const [pendingAccountsCount, setPendingAccountsCount] = useState<number>(0);
+  const [openIssues, setOpenIssues] = useState<IssueReport[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [resetting, setResetting] = useState<boolean>(false);
+  const [confirmReset, setConfirmReset] = useState<boolean>(false);
   const [resetError, setResetError] = useState<string | null>(null);
 
   const loadDashboard = async () => {
     try {
-      const [repRes, wos, equips, loginLogs, allUsersList] = await Promise.all([
+      const [repRes, wos, equips, loginLogs, allUsersList, issueList] = await Promise.all([
         api.getReportsData().catch(() => null),
         api.getWorkOrders().catch(() => []),
         api.getEquipment().catch(() => []),
         isAdmin ? api.getAuditLogs({ action: 'USER_LOGIN', limit: 6 }).catch(() => []) : Promise.resolve([]),
         isAdmin ? api.getUsers().catch(() => []) : Promise.resolve([]),
+        isAdmin
+          ? api.getIssueReports().catch(() => [])
+          : isManager
+            ? api.getIssueReports({ forRole: 'manager' }).catch(() => [])
+            : Promise.resolve([]),
       ]);
 
       const safeRep = repRes && repRes.kpis ? repRes : {
@@ -70,9 +83,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       };
 
       setReportsData(safeRep);
+      setAllWorkOrders(wos);
       setPendingApprovals(wos.filter((w) => w.status === 'completed_pending_review'));
       setRecentLogins(loginLogs);
       setPendingAccountsCount(allUsersList.filter((u) => u.status === 'pending').length);
+      setOpenIssues(issueList.filter((i) => ['open', 'under_review'].includes(i.status)));
     } catch (err) {
       console.error('Failed to load dashboard:', err);
     } finally {
@@ -82,16 +97,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   useEffect(() => {
     loadDashboard();
-  }, [isAdmin, refreshKey]);
+  }, [isAdmin, isManager, isSiteEngineer, refreshKey]);
 
   const handleResetSystem = async () => {
-    if (!window.confirm('Are you sure you want to clear all data and start over fresh? This removes all work orders, maintenance reports, activity history, and non-admin accounts so you can study the system from scratch.')) {
-      return;
-    }
     setResetError(null);
     setResetting(true);
     try {
       await api.resetSystemClean();
+      setConfirmReset(false);
       await loadDashboard();
     } catch (err: any) {
       setResetError(err.message || 'Failed to reset system');
@@ -110,28 +123,44 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }
 
   const { kpis, techPerformance, equipFailures } = reportsData;
+  const openDispatchQueue = allWorkOrders.filter((w) => w.status === 'open');
+  const activeFieldOrders = allWorkOrders.filter((w) =>
+    ['assigned', 'acknowledged', 'in_progress', 'on_hold'].includes(w.status)
+  );
 
   return (
     <div className="space-y-6">
-      {/* Top Banner / Farm Status */}
+      {/* Top Banner / Role-Distinct Command Header */}
       <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg">
         <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 font-bold shrink-0">
-            <Zap className="w-7 h-7" />
+          <div className={`w-12 h-12 rounded-xl border flex items-center justify-center font-bold shrink-0 ${
+            isSiteEngineer
+              ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-400'
+              : isManager
+                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                : 'bg-amber-500/15 border-amber-500/30 text-amber-400'
+          }`}>
+            {isSiteEngineer ? <Compass className="w-7 h-7" /> : isManager ? <Eye className="w-7 h-7" /> : <Zap className="w-7 h-7" />}
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg font-bold text-slate-100">
-                {isManager ? 'Operations Manager Command' : 'Admin Security & Plant Command'}
+                {isSiteEngineer
+                  ? 'Site Engineer Dispatch Console'
+                  : isManager
+                    ? 'Operations Manager Oversight'
+                    : 'Admin Security & Plant Command'}
               </h2>
               <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-semibold">
                 KIRAHON, MISAMIS ORIENTAL
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              {isManager
-                ? 'Assign work orders to plant employees, oversee warehouse inventory, and review maintenance work'
-                : 'Monitor user logins, audit trail logs, user accounts, and overall plant operations'}
+              {isSiteEngineer
+                ? 'Create, assign, and dispatch solar maintenance work orders & preventive schedules to field workers'
+                : isManager
+                  ? 'Observe live active repairs and collaborative crews, review submitted reports, and monitor spare parts'
+                  : 'Approve pending user accounts, triage employee issue reports, inspect audit logs, and govern plant operations'}
             </p>
           </div>
         </div>
@@ -151,30 +180,67 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               >
                 <DatabaseZap className="w-3.5 h-3.5 text-amber-400" /> ACID Verification Suite
               </button>
+              {confirmReset ? (
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-950/70 border border-rose-500/40 text-xs">
+                  <span className="text-rose-200 font-mono text-[11px]">Wipe all non-admin data?</span>
+                  <button
+                    onClick={handleResetSystem}
+                    disabled={resetting}
+                    className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-[11px] cursor-pointer"
+                  >
+                    {resetting ? 'Resetting...' : 'Confirm'}
+                  </button>
+                  <button
+                    onClick={() => setConfirmReset(false)}
+                    className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[11px] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setConfirmReset(true)}
+                  disabled={resetting}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-700/50 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="Wipe operational data and start over clean"
+                >
+                  <RotateCcw className={`w-3.5 h-3.5 ${resetting ? 'animate-spin text-rose-400' : 'text-slate-400'}`} />
+                  Reset to Clean Slate
+                </button>
+              )}
+            </>
+          )}
+
+          {isSiteEngineer && (
+            <>
               <button
-                onClick={handleResetSystem}
-                disabled={resetting}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-700/50 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-                title="Wipe operational data and start over clean"
+                onClick={() => onNavigate('preventive')}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                <RotateCcw className={`w-3.5 h-3.5 ${resetting ? 'animate-spin text-rose-400' : 'text-slate-400'}`} />
-                {resetting ? 'Resetting...' : 'Reset to Clean Slate'}
+                <CalendarCheck className="w-3.5 h-3.5 text-indigo-400" /> PM Schedules
+              </button>
+              <button
+                onClick={onCreateWorkOrder}
+                className="px-3.5 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Create & Dispatch Work Order
               </button>
             </>
           )}
+
           {isManager && (
             <>
+              <button
+                onClick={() => onNavigate('issue_reports')}
+                className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Flag className="w-3.5 h-3.5 text-rose-400" /> Coordination Issues
+              </button>
               <button
                 onClick={() => onNavigate('inventory')}
                 className="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                View Spare Parts Inventory →
-              </button>
-              <button
-                onClick={onCreateWorkOrder}
-                className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> Assign / Create Work Order
+                Spare Parts Inventory →
               </button>
             </>
           )}
@@ -202,7 +268,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {pendingAccountsCount} New Account{pendingAccountsCount > 1 ? 's' : ''} Waiting for Admin Approval
               </span>
               <p className="text-slate-300 mt-0.5">
-                New sign-ups cannot log in until you verify and approve them under User Management.
+                New Employee, Site Engineer, and Manager sign-ups cannot log in until approved under User Management.
               </p>
             </div>
           </div>
@@ -211,6 +277,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0 transition-colors cursor-pointer"
           >
             Review Pending Accounts →
+          </button>
+        </div>
+      )}
+
+      {/* Open Employee Issue Reports Alert Banner (Admin & Manager) */}
+      {(isAdmin || isManager) && openIssues.length > 0 && (
+        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+              <Flag className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="font-bold text-rose-300">
+                {openIssues.length} Open Employee Issue Report{openIssues.length > 1 ? 's' : ''} Requiring Attention
+              </span>
+              <p className="text-slate-300 mt-0.5">
+                {isManager
+                  ? 'Field workers reported dispatch or coordination errors involving Site Engineers.'
+                  : 'Field workers reported conflicting instructions, assignment errors, or coordination issues.'}
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => onNavigate('issue_reports')}
+            className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shrink-0 transition-colors cursor-pointer"
+          >
+            Open Issue Reports →
           </button>
         </div>
       )}
@@ -248,13 +341,178 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         <div className="p-4 rounded-xl bg-slate-850 border border-slate-800">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase font-mono text-slate-400">Maintenance Spend</span>
-            <DollarSign className="w-4 h-4 text-emerald-400" />
+            <span className="text-[10px] uppercase font-mono text-slate-400">
+              {isSiteEngineer ? 'Unassigned Queue' : isManager ? 'Active Field Crews' : 'Maintenance Spend'}
+            </span>
+            {isSiteEngineer ? (
+              <Compass className="w-4 h-4 text-indigo-400" />
+            ) : isManager ? (
+              <Users className="w-4 h-4 text-emerald-400" />
+            ) : (
+              <DollarSign className="w-4 h-4 text-emerald-400" />
+            )}
           </div>
-          <div className="text-2xl font-bold text-emerald-400 mt-1">{formatCurrency(kpis.grandTotalCost)}</div>
-          <span className="text-[10px] text-slate-500 font-mono mt-0.5 block">Labor + Issued Spare Parts</span>
+          <div className={`text-2xl font-bold mt-1 ${isSiteEngineer ? 'text-indigo-400' : 'text-emerald-400'}`}>
+            {isSiteEngineer
+              ? `${openDispatchQueue.length} Open`
+              : isManager
+                ? `${activeFieldOrders.length} Active`
+                : formatCurrency(kpis.grandTotalCost)}
+          </div>
+          <span className="text-[10px] text-slate-500 font-mono mt-0.5 block">
+            {isSiteEngineer
+              ? 'Ready to assign to field workers'
+              : isManager
+                ? 'Live jobs currently in execution'
+                : 'Labor + Issued Spare Parts'}
+          </span>
         </div>
       </div>
+
+      {/* Site Engineer Dispatch Queue */}
+      {isSiteEngineer && (
+        <div className="p-5 rounded-2xl bg-slate-850 border border-indigo-500/30 space-y-3">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <h3 className="font-bold text-xs uppercase tracking-wider text-indigo-300 flex items-center gap-2">
+              <Compass className="w-4 h-4 text-indigo-400" /> Unassigned & Pending Dispatch Queue ({openDispatchQueue.length})
+            </h3>
+            <button
+              onClick={() => onNavigate('work_orders')}
+              className="text-indigo-400 hover:text-indigo-300 text-xs font-mono font-medium cursor-pointer"
+            >
+              Open Full Dispatch Board →
+            </button>
+          </div>
+          {openDispatchQueue.length === 0 ? (
+            <div className="p-5 rounded-xl bg-slate-900/50 border border-dashed border-slate-800 text-center text-slate-500 text-xs">
+              All work orders are currently assigned or completed. Click &ldquo;Create &amp; Dispatch Work Order&rdquo; to issue a new task.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {openDispatchQueue.slice(0, 6).map((wo) => {
+                const pBadge = getPriorityBadge(wo.priority);
+                return (
+                  <div
+                    key={wo.id}
+                    onClick={() => onSelectWorkOrder(wo.id)}
+                    className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-indigo-500/50 transition-colors cursor-pointer space-y-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold text-amber-400">{wo.work_order_code}</span>
+                      <span className={`text-[10px] font-mono font-bold ${pBadge.text}`}>{pBadge.label}</span>
+                    </div>
+                    <div className="font-semibold text-slate-100">{wo.equipment_name}</div>
+                    <div className="text-[11px] text-slate-400 flex items-center gap-1">
+                      <MapPin className="w-3 h-3 text-indigo-400 shrink-0" />
+                      <span className="truncate">{wo.plant_section}</span>
+                    </div>
+                    <p className="text-slate-400 line-clamp-2">{wo.problem_description}</p>
+                    <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-[10px] font-mono text-indigo-300">
+                      <span>Unassigned</span>
+                      <span>Click to Assign →</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Manager Live Field Operations & Collaborative Crews Monitor */}
+      {isManager && (
+        <div className="p-5 rounded-2xl bg-slate-850 border border-emerald-500/30 space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <h3 className="font-bold text-xs uppercase tracking-wider text-emerald-300 flex items-center gap-2">
+                <Eye className="w-4 h-4 text-emerald-400" /> Live Active Field Work & Repair Crews Monitor ({activeFieldOrders.length})
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Real-time visibility into what field workers and collaborative crews are actively working on across the plant.
+              </p>
+            </div>
+            <button
+              onClick={() => onNavigate('work_orders')}
+              className="text-emerald-400 hover:text-emerald-300 text-xs font-mono font-medium cursor-pointer"
+            >
+              Open Live Work Monitor →
+            </button>
+          </div>
+
+          {activeFieldOrders.length === 0 ? (
+            <div className="p-6 rounded-xl bg-slate-900/50 border border-dashed border-slate-800 text-center text-slate-500 text-xs">
+              No active field repairs in progress right now. Dispatched tasks from Site Engineers will appear here live.
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-900/90 text-[10px] uppercase font-mono text-slate-400 border-b border-slate-800">
+                  <tr>
+                    <th className="p-3">Work Order</th>
+                    <th className="p-3">Equipment & Section</th>
+                    <th className="p-3">Dispatched By</th>
+                    <th className="p-3">Active Worker & Crew</th>
+                    <th className="p-3">Status</th>
+                    <th className="p-3 text-right">Inspect</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {activeFieldOrders.map((wo) => {
+                    const sBadge = getStatusBadge(wo.status);
+                    const collabs = wo.collaborators || [];
+                    return (
+                      <tr
+                        key={wo.id}
+                        onClick={() => onSelectWorkOrder(wo.id)}
+                        className="hover:bg-slate-800/40 transition-colors cursor-pointer"
+                      >
+                        <td className="p-3 font-mono font-bold text-amber-400">{wo.work_order_code}</td>
+                        <td className="p-3">
+                          <div className="font-semibold text-slate-100">{wo.equipment_name}</div>
+                          <div className="text-[10px] font-mono text-slate-400">{wo.plant_section}</div>
+                        </td>
+                        <td className="p-3">
+                          <div className="text-slate-200">{wo.created_by_name || '—'}</div>
+                          {wo.created_by_role && (
+                            <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9px] font-mono uppercase ${
+                              wo.created_by_role === 'site_engineer'
+                                ? 'bg-indigo-500/20 text-indigo-300'
+                                : 'bg-slate-800 text-slate-400'
+                            }`}>
+                              {getRoleLabel(wo.created_by_role)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3">
+                          <div className="font-semibold text-slate-100">{wo.technician_name || 'Unassigned'}</div>
+                          {collabs.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {collabs.map((c) => (
+                                <span
+                                  key={c.id || c.technician_id}
+                                  className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
+                                >
+                                  + {c.technician_name || `Worker #${c.technician_id}`}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-medium border ${sBadge.bg} ${sBadge.text} ${sBadge.border}`}>
+                            {sBadge.label}
+                          </span>
+                        </td>
+                        <td className="p-3 text-right font-mono text-emerald-400">Observe →</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Admin Recent User Logins Card */}
       {isAdmin && (
@@ -297,9 +555,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           ? 'bg-amber-500/20 text-amber-400'
                           : log.user_role === 'manager'
                             ? 'bg-emerald-500/20 text-emerald-400'
-                            : 'bg-cyan-500/20 text-cyan-400'
+                            : log.user_role === 'site_engineer'
+                              ? 'bg-indigo-500/20 text-indigo-300'
+                              : 'bg-cyan-500/20 text-cyan-400'
                       }`}>
-                        {log.user_role === 'technician' ? 'employee' : log.user_role}
+                        {log.user_role === 'technician' ? 'employee' : log.user_role === 'site_engineer' ? 'site engineer' : log.user_role}
                       </span>
                       <div className="text-[10px] font-mono text-slate-500 mt-1">
                         {formatPHTDateTime(log.created_at)}
@@ -313,8 +573,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* Pending Review Alerts Banner */}
-      {pendingApprovals.length > 0 && (
+      {/* Pending Review Alerts Banner (Admin & Manager) */}
+      {(isAdmin || isManager) && pendingApprovals.length > 0 && (
         <div className="p-4 rounded-xl bg-orange-500/10 border border-orange-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-orange-500/20 text-orange-400 flex items-center justify-center shrink-0">
@@ -322,16 +582,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
             <div>
               <span className="font-bold text-orange-300">
-                {pendingApprovals.length} Maintenance Reports Awaiting Admin Approval
+                {pendingApprovals.length} Maintenance Report{pendingApprovals.length > 1 ? 's' : ''} Awaiting Oversight Approval
               </span>
               <p className="text-slate-400 mt-0.5">
-                Technicians completed on-site repairs and submitted reports with parts used and photos.
+                Field crews completed on-site repairs and submitted reports with parts used and photos.
               </p>
             </div>
           </div>
           <button
             onClick={() => onSelectWorkOrder(pendingApprovals[0].id)}
-            className="px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs shrink-0 transition-colors"
+            className="px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs shrink-0 transition-colors cursor-pointer"
           >
             Review Report ({pendingApprovals[0].work_order_code}) →
           </button>

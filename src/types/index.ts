@@ -1,12 +1,15 @@
-export type UserRole = 'admin' | 'manager' | 'employee' | 'technician';
+export type UserRole = 'admin' | 'manager' | 'site_engineer' | 'employee' | 'technician';
 
 export const isAdminRole = (role?: string | null): boolean => role === 'admin';
 export const isManagerRole = (role?: string | null): boolean => role === 'manager';
+export const isSiteEngineerRole = (role?: string | null): boolean => role === 'site_engineer';
+export const isDispatcherRole = (role?: string | null): boolean => role === 'site_engineer' || role === 'manager';
 export const isEmployeeRole = (role?: string | null): boolean => role === 'employee' || role === 'technician';
 
 export const getRoleLabel = (role?: string | null): string => {
   if (role === 'admin') return 'System Administrator';
   if (role === 'manager') return 'Operations Manager';
+  if (role === 'site_engineer') return 'Site Engineer';
   return 'Field Employee';
 };
 
@@ -91,6 +94,7 @@ export interface WorkOrder {
   technician_phone?: string;
   created_by_id: number;
   created_by_name?: string;
+  created_by_role?: UserRole;
   priority: WorkOrderPriority;
   status: WorkOrderStatus;
   scheduled_date?: string;
@@ -120,6 +124,67 @@ export interface WorkOrder {
   attachments?: Attachment[];
   checklistResults?: ChecklistResult[];
   approvals?: Approval[];
+  collaborators?: WorkOrderCollaborator[];
+}
+
+export interface WorkOrderCollaborator {
+  id: number;
+  work_order_id: number;
+  technician_id: number;
+  technician_name?: string;
+  technician_employee_id?: string;
+  technician_department?: string;
+  role_in_team: 'lead' | 'collaborator';
+  added_by_id?: number | null;
+  added_by_name?: string;
+  notes?: string | null;
+  joined_at: string;
+}
+
+export type IssueCategory =
+  | 'conflicting_instructions'
+  | 'assignment_error'
+  | 'coordination_issue'
+  | 'safety_concern'
+  | 'communication_gap'
+  | 'other';
+
+export type IssueSeverity = 'low' | 'medium' | 'high' | 'critical';
+export type IssueStatus = 'open' | 'under_review' | 'resolved' | 'dismissed';
+
+export interface IssueAttachment {
+  file_name: string;
+  file_type: string;
+  file_data: string;
+  file_size: number;
+}
+
+export interface IssueReport {
+  id: number;
+  report_code: string;
+  reporter_id: number;
+  reporter_name?: string;
+  reporter_employee_id?: string;
+  reporter_department?: string;
+  reported_user_id?: number | null;
+  reported_user_name?: string;
+  reported_user_role?: UserRole | string;
+  reported_user_employee_id?: string;
+  work_order_id?: number | null;
+  work_order_code?: string;
+  category: IssueCategory;
+  severity: IssueSeverity;
+  title: string;
+  description: string;
+  attachments?: IssueAttachment[];
+  attachments_json?: string | null;
+  status: IssueStatus;
+  resolution_notes?: string | null;
+  resolved_by_id?: number | null;
+  resolved_by_name?: string;
+  resolved_at?: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface WorkOrderStatusHistory {

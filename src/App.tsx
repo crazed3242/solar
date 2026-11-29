@@ -13,6 +13,7 @@ import { ReportsView } from './views/ReportsView';
 import { UsersView } from './views/UsersView';
 import { AuditTrailView } from './views/AuditTrailView';
 import { AcidComplianceView } from './views/AcidComplianceView';
+import { IssueReportsView } from './views/IssueReportsView';
 import { LoginPage } from './views/LoginPage';
 
 // Modals
@@ -23,13 +24,14 @@ import { AdminReviewModal } from './components/AdminReviewModal';
 import { AssignTechnicianModal } from './components/AssignTechnicianModal';
 import { EquipmentHistoryModal } from './components/EquipmentHistoryModal';
 import { SupabaseModal } from './components/SupabaseModal';
-import { WorkOrder, isAdminRole, isManagerRole } from './types';
+import { WorkOrder, isAdminRole, isManagerRole, isSiteEngineerRole } from './types';
 import { api } from './services/api';
 
 const AppContent: React.FC = () => {
   const { currentUser, isLoading } = useAuth();
   const isAdmin = isAdminRole(currentUser?.role);
   const isManager = isManagerRole(currentUser?.role);
+  const isSiteEngineer = isSiteEngineerRole(currentUser?.role);
 
   // Navigation State
   const [activeTab, setActiveTab] = useState<string>('dashboard');
@@ -39,13 +41,16 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (currentUser) {
       if (currentUser.role === 'admin') {
-        const allowedAdminTabs = ['dashboard', 'work_orders', 'daily_activity', 'equipment', 'reports', 'users', 'audit', 'acid_compliance'];
+        const allowedAdminTabs = ['dashboard', 'work_orders', 'daily_activity', 'equipment', 'reports', 'users', 'audit', 'acid_compliance', 'issue_reports'];
         setActiveTab((prev) => (allowedAdminTabs.includes(prev) ? prev : 'dashboard'));
+      } else if (currentUser.role === 'site_engineer') {
+        const allowedEngineerTabs = ['dashboard', 'work_orders', 'daily_activity', 'equipment', 'preventive'];
+        setActiveTab((prev) => (allowedEngineerTabs.includes(prev) ? prev : 'dashboard'));
       } else if (currentUser.role === 'manager') {
-        const allowedManagerTabs = ['dashboard', 'work_orders', 'daily_activity', 'equipment', 'preventive', 'inventory'];
+        const allowedManagerTabs = ['dashboard', 'work_orders', 'daily_activity', 'equipment', 'inventory', 'issue_reports'];
         setActiveTab((prev) => (allowedManagerTabs.includes(prev) ? prev : 'dashboard'));
       } else {
-        const allowedEmployeeTabs = ['tech_dashboard', 'tech_work_orders', 'daily_activity', 'equipment'];
+        const allowedEmployeeTabs = ['tech_dashboard', 'tech_work_orders', 'daily_activity', 'equipment', 'issue_reports'];
         setActiveTab((prev) => (allowedEmployeeTabs.includes(prev) ? prev : 'tech_dashboard'));
       }
     }
@@ -182,7 +187,7 @@ const AppContent: React.FC = () => {
             </div>
           )}
 
-          {activeTab === 'dashboard' && (isAdmin || isManager) && (
+          {activeTab === 'dashboard' && (isAdmin || isManager || isSiteEngineer) && (
             <AdminDashboard
               onNavigate={(tab) => setActiveTab(tab)}
               onSelectWorkOrder={(id) => openWorkOrderDetail(id)}
@@ -196,6 +201,7 @@ const AppContent: React.FC = () => {
               onNavigate={(tab) => setActiveTab(tab)}
               onSelectWorkOrder={(id) => openWorkOrderDetail(id)}
               onSubmitReport={(wo) => setReportingWO(wo)}
+              refreshKey={refreshTrigger}
             />
           )}
 
@@ -220,9 +226,13 @@ const AppContent: React.FC = () => {
             />
           )}
 
-          {activeTab === 'preventive' && isManager && <PreventiveMaintenanceView />}
+          {activeTab === 'preventive' && (isSiteEngineer || isManager) && <PreventiveMaintenanceView />}
 
           {activeTab === 'inventory' && isManager && <InventoryView />}
+
+          {activeTab === 'issue_reports' && (
+            <IssueReportsView onSelectWorkOrder={(id) => openWorkOrderDetail(id)} />
+          )}
 
           {activeTab === 'reports' && isAdmin && <ReportsView />}
 
@@ -240,6 +250,10 @@ const AppContent: React.FC = () => {
           workOrder={selectedWorkOrder}
           onClose={() => setSelectedWorkOrder(null)}
           onAction={handleModalAction}
+          onRefreshWorkOrder={(woId) => {
+            setRefreshTrigger((n) => n + 1);
+            openWorkOrderDetail(woId);
+          }}
         />
       )}
 

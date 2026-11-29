@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Wrench, ShieldAlert, Cpu, Calendar, AlertCircle } from 'lucide-react';
-import { Equipment, User, MaintenanceType, WorkOrderPriority, isEmployeeRole } from '../types';
+import { Equipment, User, MaintenanceType, WorkOrderPriority, isEmployeeRole, isDispatcherRole } from '../types';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
@@ -205,10 +205,10 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
               </select>
             </div>
 
-            {currentUser?.role === 'manager' && (
+            {isDispatcherRole(currentUser?.role) && (
               <div>
                 <label className="block text-slate-400 font-mono text-[11px] mb-1">
-                  Employee Assignment (Optional)
+                  Lead Worker Assignment (Optional)
                 </label>
                 <select
                   value={assignedTechnicianId}

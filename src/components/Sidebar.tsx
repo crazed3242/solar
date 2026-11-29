@@ -42,10 +42,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { currentUser } = useAuth();
   const isAdmin = currentUser?.role === 'admin';
   const isManager = currentUser?.role === 'manager';
+  const isSiteEngineer = currentUser?.role === 'site_engineer';
 
   const adminNavItems: NavItem[] = [
     { id: 'dashboard', label: 'Admin Command', icon: LayoutDashboard },
     { id: 'users', label: 'User Management', icon: Users, highlight: true },
+    { id: 'issue_reports', label: 'Issue & Error Reports', icon: ShieldAlert, badge: 'Triage' },
     { id: 'audit', label: 'Login & Audit Logs', icon: History, badge: 'Security' },
     { id: 'daily_activity', label: 'Daily Activity Monitor', icon: CalendarDays },
     { id: 'work_orders', label: 'Work Orders Overview', icon: ClipboardList },
@@ -54,29 +56,54 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'acid_compliance', label: 'ACID Compliance Suite', icon: DatabaseZap, acidBadge: true },
   ];
 
-  const managerNavItems: NavItem[] = [
-    { id: 'dashboard', label: 'Manager Operations', icon: LayoutDashboard },
-    { id: 'work_orders', label: 'Work Orders & Assign', icon: ClipboardList, highlight: true },
-    { id: 'inventory', label: 'Spare Parts & Inventory', icon: Package, badge: 'Stock' },
+  const siteEngineerNavItems: NavItem[] = [
+    { id: 'dashboard', label: 'Site Engineer Dispatch', icon: LayoutDashboard },
+    { id: 'work_orders', label: 'Work Orders & Dispatch', icon: ClipboardList, highlight: true },
     { id: 'preventive', label: 'PM Schedules & Checklists', icon: CalendarCheck2 },
     { id: 'daily_activity', label: 'Daily Activity Monitor', icon: CalendarDays },
     { id: 'equipment', label: 'Equipment & History', icon: Cpu },
   ];
 
-  const employeeNavItems: NavItem[] = [
-    { id: 'tech_dashboard', label: 'My Dashboard', icon: LayoutDashboard },
-    { id: 'tech_work_orders', label: 'Work Orders & Requests', icon: ClipboardList },
-    { id: 'daily_activity', label: 'Daily Activity Log', icon: CalendarDays },
-    { id: 'equipment', label: 'Equipment Registry', icon: Cpu },
+  const managerNavItems: NavItem[] = [
+    { id: 'dashboard', label: 'Manager Oversight', icon: LayoutDashboard, highlight: true },
+    { id: 'work_orders', label: 'Live Work Monitor', icon: ClipboardList },
+    { id: 'daily_activity', label: 'Daily Activity Monitor', icon: CalendarDays },
+    { id: 'inventory', label: 'Spare Parts & Inventory', icon: Package, badge: 'Stock' },
+    { id: 'equipment', label: 'Equipment & History', icon: Cpu },
+    { id: 'issue_reports', label: 'Coordination Issues', icon: ShieldAlert, badge: 'Oversight' },
   ];
 
-  const navItems = isAdmin ? adminNavItems : isManager ? managerNavItems : employeeNavItems;
+  const employeeNavItems: NavItem[] = [
+    { id: 'tech_dashboard', label: 'My Field Dashboard', icon: LayoutDashboard },
+    { id: 'tech_work_orders', label: 'Work Orders & Crews', icon: ClipboardList },
+    { id: 'daily_activity', label: 'Daily Activity Log', icon: CalendarDays },
+    { id: 'equipment', label: 'Equipment Registry', icon: Cpu },
+    { id: 'issue_reports', label: 'Report an Issue', icon: ShieldAlert, badge: 'Escalate' },
+  ];
+
+  const navItems = isAdmin
+    ? adminNavItems
+    : isSiteEngineer
+      ? siteEngineerNavItems
+      : isManager
+        ? managerNavItems
+        : employeeNavItems;
+
   const environmentLabel = isAdmin
     ? 'Admin Security Console'
-    : isManager
-      ? 'Manager Operations'
-      : 'Employee Field Terminal';
-  const dotColor = isAdmin ? 'bg-amber-400' : isManager ? 'bg-emerald-400' : 'bg-cyan-400';
+    : isSiteEngineer
+      ? 'Site Engineer Dispatch'
+      : isManager
+        ? 'Manager Oversight'
+        : 'Employee Field Terminal';
+
+  const dotColor = isAdmin
+    ? 'bg-amber-400'
+    : isSiteEngineer
+      ? 'bg-indigo-400'
+      : isManager
+        ? 'bg-emerald-400'
+        : 'bg-cyan-400';
 
   return (
     <>
@@ -164,7 +191,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               Location: <span className="text-emerald-400 font-mono">Kirahon, Misamis Oriental</span>
             </div>
             <div className="text-[10px] text-slate-500 mt-1 font-mono">
-              {isAdmin ? 'Audit & Security Active' : isManager ? 'Operations & Stock Active' : 'Terminal Status: Field Ready'}
+              {isAdmin
+                ? 'Audit & Security Active'
+                : isSiteEngineer
+                  ? 'Task Dispatch Active'
+                  : isManager
+                    ? 'Live Field Oversight Active'
+                    : 'Terminal Status: Field Ready'}
             </div>
           </div>
         </div>

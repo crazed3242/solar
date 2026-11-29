@@ -103,7 +103,12 @@ apiRouter.post('/auth/register', async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'Full name, email address, and password are required' });
   }
 
-  const targetRole = role === 'manager' ? 'manager' : 'employee';
+  const targetRole =
+    role === 'manager'
+      ? 'manager'
+      : role === 'site_engineer'
+        ? 'site_engineer'
+        : 'employee';
   const cleanEmail = email.trim().toLowerCase();
 
   // Validate email format
@@ -126,6 +131,9 @@ apiRouter.post('/auth/register', async (req: Request, res: Response) => {
     if (targetRole === 'manager') {
       const countRow = await db.prepare("SELECT count(*) as count FROM users WHERE role = 'manager'").get() as any;
       cleanEmpId = `EMP-MGR-${(countRow?.count || 0) + 101}`;
+    } else if (targetRole === 'site_engineer') {
+      const countRow = await db.prepare("SELECT count(*) as count FROM users WHERE role = 'site_engineer'").get() as any;
+      cleanEmpId = `EMP-ENG-${(countRow?.count || 0) + 101}`;
     } else {
       const countRow = await db.prepare("SELECT count(*) as count FROM users WHERE role IN ('employee', 'technician')").get() as any;
       cleanEmpId = `EMP-TEC-${(countRow?.count || 0) + 101}`;
@@ -213,6 +221,10 @@ apiRouter.post('/users', async (req: Request, res: Response) => {
   const { employee_id, full_name, email, password, role, department, phone } = req.body;
   if (!employee_id || !full_name || !email || !password || !role) {
     return res.status(400).json({ error: 'Required user fields are missing' });
+  }
+  const allowedRoles = ['admin', 'manager', 'site_engineer', 'employee', 'technician'];
+  if (!allowedRoles.includes(role)) {
+    return res.status(400).json({ error: 'Invalid user role' });
   }
 
   const salt = bcrypt.genSaltSync(10);
@@ -391,8 +403,8 @@ apiRouter.get('/work-orders', async (req: Request, res: Response) => {
     params.push(type);
   }
   if (technicianId) {
-    query += ' AND wo.assigned_technician_id = ?';
-    params.push(technicianId);
+    query += ' AND (wo.assigned_technician_id = ? OR EXISTS (SELECT 1 FROM work_order_collaborators woc WHERE woc.work_order_id = wo.id AND woc.technician_id = ?))';
+    params.push(technicianId, technicianId);
   }
   if (equipmentId) {
     query += ' AND wo.equipment_id = ?';
@@ -477,6 +489,16 @@ apiRouter.get('/work-orders/:id', async (req: Request, res: Response) => {
     ORDER BY app.reviewed_at DESC
   `).all(id);
 
+  const collaborators = await db.prepare(`
+    SELECT woc.*, u.full_name as technician_name, u.employee_id as technician_employee_id, u.department as technician_department,
+           ab.full_name as added_by_name
+    FROM work_order_collaborators woc
+    JOIN users u ON woc.technician_id = u.id
+    LEFT JOIN users ab ON woc.added_by_id = ab.id
+    WHERE woc.work_order_id = ?
+    ORDER BY woc.joined_at ASC
+  `).all(id);
+
   res.json({
     ...wo,
     statusHistory,
@@ -484,7 +506,8 @@ apiRouter.get('/work-orders/:id', async (req: Request, res: Response) => {
     partsUsed,
     attachments,
     checklistResults,
-    approvals
+    approvals,
+    collaborators
   });
 });
 
@@ -1834,4 +1857,218 @@ apiRouter.post('/acid-tests/run', async (req: Request, res: Response) => {
     allPassed: testResults.every(t => t.status === 'PASSED'),
     testResults
   });
+});
+
+// --------------------------------------------------------------------------
+// 14. WORK ORDER COLLABORATORS (GROUP REPAIRS)
+// --------------------------------------------------------------------------
+apiRouter.post('/work-orders/:id/collaborators', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { technician_id, added_by_id, notes } = req.body;
+
+  if (!technician_id || !added_by_id) {
+    return res.status(400).json({ error: 'technician_id and added_by_id are required' });
+  }
+
+  try {
+    const wo = await db.prepare('SELECT id, work_order_code, status, assigned_technician_id, equipment_id FROM work_orders WHERE id = ?').get(id) as any;
+    if (!wo) return res.status(404).json({ error: 'Work order not found' });
+    if (['approved', 'closed', 'cancelled'].includes(wo.status)) {
+      return res.status(400).json({ error: 'Cannot add collaborators to a closed or approved work order' });
+    }
+    if (Number(wo.assigned_technician_id) === Number(technician_id)) {
+      return res.status(400).json({ error: 'This employee is already the Lead Technician on this work order' });
+    }
+
+    const tech = await db.prepare('SELECT id, full_name, employee_id, department, role, status FROM users WHERE id = ?').get(technician_id) as any;
+    if (!tech || tech.status !== 'active' || !['employee', 'technician'].includes(tech.role)) {
+      return res.status(400).json({ error: 'Selected worker must be an active field employee' });
+    }
+
+    const result = await db.prepare(`
+      INSERT INTO work_order_collaborators (work_order_id, technician_id, role_in_team, added_by_id, notes)
+      VALUES (?, ?, 'collaborator', ?, ?)
+    `).run(id, technician_id, added_by_id, (notes || 'Joined repair crew').trim());
+
+    await db.prepare(`
+      INSERT INTO work_order_status_history (work_order_id, from_status, to_status, changed_by_id, notes)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(id, wo.status, wo.status, added_by_id, `${tech.full_name} joined the repair crew`);
+
+    await logAudit(added_by_id, 'employee', 'employee', 'ADD_WORK_ORDER_COLLABORATOR', 'work_orders', id, { technician_id, technician_name: tech.full_name }, req);
+    res.status(201).json({
+      id: result.lastInsertRowid,
+      work_order_id: Number(id),
+      technician_id: Number(technician_id),
+      technician_name: tech.full_name,
+      technician_employee_id: tech.employee_id,
+      technician_department: tech.department,
+      role_in_team: 'collaborator',
+      added_by_id: Number(added_by_id),
+      joined_at: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'Failed to add collaborator' });
+  }
+});
+
+apiRouter.delete('/work-orders/:id/collaborators/:technicianId', async (req: Request, res: Response) => {
+  const { id, technicianId } = req.params;
+  const removedById = req.query.removedById ? Number(req.query.removedById) : null;
+  try {
+    await db.prepare('DELETE FROM work_order_collaborators WHERE work_order_id = ? AND technician_id = ?').run(id, technicianId);
+    await logAudit(removedById, 'user', 'employee', 'REMOVE_WORK_ORDER_COLLABORATOR', 'work_orders', id, { technicianId }, req);
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// --------------------------------------------------------------------------
+// 15. EMPLOYEE ISSUE & ERROR REPORTS (SITE ENGINEERS / MANAGERS)
+// --------------------------------------------------------------------------
+apiRouter.get('/issue-reports', async (req: Request, res: Response) => {
+  const { reporterId, status, severity, category, forRole } = req.query;
+  let query = `
+    SELECT ir.*,
+           rep.full_name as reporter_name, rep.employee_id as reporter_employee_id, rep.department as reporter_department,
+           tgt.full_name as reported_user_name, tgt.role as reported_user_role, tgt.employee_id as reported_user_employee_id,
+           res_u.full_name as resolved_by_name,
+           wo.work_order_code
+    FROM issue_reports ir
+    JOIN users rep ON ir.reporter_id = rep.id
+    LEFT JOIN users tgt ON ir.reported_user_id = tgt.id
+    LEFT JOIN users res_u ON ir.resolved_by_id = res_u.id
+    LEFT JOIN work_orders wo ON ir.work_order_id = wo.id
+    WHERE 1=1
+  `;
+  const params: any[] = [];
+
+  if (reporterId) {
+    query += ' AND ir.reporter_id = ?';
+    params.push(reporterId);
+  }
+  if (status && status !== 'all') {
+    query += ' AND ir.status = ?';
+    params.push(status);
+  }
+  if (severity && severity !== 'all') {
+    query += ' AND ir.severity = ?';
+    params.push(severity);
+  }
+  if (category && category !== 'all') {
+    query += ' AND ir.category = ?';
+    params.push(category);
+  }
+  if (forRole === 'manager') {
+    query += " AND tgt.role = 'site_engineer'";
+  }
+
+  query += ' ORDER BY ir.created_at DESC';
+  const rows = (await db.prepare(query).all(...params)) as any[];
+  const enriched = rows.map((r) => {
+    let attachments: any[] = [];
+    if (r.attachments_json) {
+      try {
+        const parsed = JSON.parse(r.attachments_json);
+        if (Array.isArray(parsed)) {
+          attachments = parsed.filter(
+            (a) => typeof a?.file_data === 'string' && /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(a.file_data)
+          );
+        }
+      } catch {}
+    }
+    return { ...r, attachments };
+  });
+  res.json(enriched);
+});
+
+apiRouter.post('/issue-reports', async (req: Request, res: Response) => {
+  const { reporter_id, reported_user_id, work_order_id, category, severity, title, description, attachments } = req.body;
+  const allowedCategories = ['conflicting_instructions', 'assignment_error', 'coordination_issue', 'safety_concern', 'communication_gap', 'other'];
+  const allowedSeverities = ['low', 'medium', 'high', 'critical'];
+
+  if (!reporter_id || !reported_user_id || !title || !description) {
+    return res.status(400).json({ error: 'Reporter, target person, title, and description are required' });
+  }
+  if (!allowedCategories.includes(category) || !allowedSeverities.includes(severity)) {
+    return res.status(400).json({ error: 'Invalid category or severity value' });
+  }
+
+  const targetUser = await db.prepare('SELECT id, full_name, role FROM users WHERE id = ?').get(reported_user_id) as any;
+  if (!targetUser || !['site_engineer', 'manager'].includes(targetUser.role)) {
+    return res.status(400).json({ error: 'Reported user must be a Site Engineer or Manager' });
+  }
+
+  const safeAttachments = Array.isArray(attachments)
+    ? attachments
+        .slice(0, 4)
+        .filter(
+          (a: any) =>
+            typeof a?.file_data === 'string' &&
+            /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(a.file_data) &&
+            a.file_data.length <= 6 * 1024 * 1024
+        )
+        .map((a: any) => ({
+          file_name: String(a.file_name || 'evidence.jpg').slice(0, 120),
+          file_type: String(a.file_type || 'image/jpeg').slice(0, 40),
+          file_data: a.file_data,
+          file_size: Number(a.file_size) || 0,
+        }))
+    : [];
+
+  try {
+    const year = new Date().getFullYear();
+    const countRow = await db.prepare('SELECT count(*) as count FROM issue_reports').get() as any;
+    const reportCode = `ISS-${year}-${String((countRow?.count || 0) + 1).padStart(4, '0')}`;
+
+    const result = await db.prepare(`
+      INSERT INTO issue_reports (report_code, reporter_id, reported_user_id, work_order_id, category, severity, title, description, attachments_json, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')
+    `).run(
+      reportCode,
+      reporter_id,
+      reported_user_id,
+      work_order_id || null,
+      category,
+      severity,
+      String(title).trim(),
+      String(description).trim(),
+      safeAttachments.length > 0 ? JSON.stringify(safeAttachments) : null
+    );
+
+    await logAudit(reporter_id, 'employee', 'employee', 'CREATE_ISSUE_REPORT', 'issue_reports', String(result.lastInsertRowid), { reportCode, reported_user_id, category, severity, photoCount: safeAttachments.length }, req);
+    res.status(201).json({ id: result.lastInsertRowid, report_code: reportCode, status: 'open', attachments: safeAttachments });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+apiRouter.patch('/issue-reports/:id/status', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { status, resolved_by_id, resolution_notes } = req.body;
+  if (!['open', 'under_review', 'resolved', 'dismissed'].includes(status)) {
+    return res.status(400).json({ error: 'Invalid issue status' });
+  }
+
+  const isClosed = status === 'resolved' || status === 'dismissed';
+  await db.prepare(`
+    UPDATE issue_reports
+    SET status = ?,
+        resolution_notes = ?,
+        resolved_by_id = ?,
+        resolved_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END,
+        updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `).run(status, resolution_notes || null, isClosed ? resolved_by_id : null, isClosed ? 1 : 0, id);
+
+  await logAudit(resolved_by_id || null, 'admin', 'admin', 'UPDATE_ISSUE_REPORT', 'issue_reports', id, { status }, req);
+  res.json({ success: true, status });
+});
+
+apiRouter.delete('/issue-reports/:id', async (req: Request, res: Response) => {
+  const { id } = req.params;
+  await db.prepare('DELETE FROM issue_reports WHERE id = ?').run(id);
+  await logAudit(null, 'admin', 'admin', 'DELETE_ISSUE_REPORT', 'issue_reports', id, { id }, req);
+  res.json({ success: true });
 });

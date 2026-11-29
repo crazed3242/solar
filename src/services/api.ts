@@ -11,6 +11,12 @@ import {
   AuditLogItem,
   DailyActivityItem,
   ACIDTestResult,
+  WorkOrderCollaborator,
+  IssueReport,
+  IssueAttachment,
+  IssueCategory,
+  IssueSeverity,
+  IssueStatus,
 } from '../types';
 
 export const api = {
@@ -48,7 +54,7 @@ export const api = {
     full_name: string;
     email: string;
     password: string;
-    role?: 'employee' | 'manager';
+    role?: 'employee' | 'manager' | 'site_engineer';
     employee_id?: string;
     department?: string;
     phone?: string;
@@ -850,6 +856,157 @@ export const api = {
     } catch {}
 
     const res = await fetch('/api/acid-tests/run', { method: 'POST' });
+    return res.json();
+  },
+
+  // Work Order Collaborators (Group Repairs)
+  addWorkOrderCollaborator: async (
+    workOrderId: number,
+    technicianId: number,
+    addedById: number,
+    notes?: string
+  ): Promise<WorkOrderCollaborator> => {
+    try {
+      if (await supabaseService.isTableReady('work_orders')) {
+        return await supabaseService.addWorkOrderCollaborator(workOrderId, technicianId, addedById, notes);
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
+    const res = await fetch(`/api/work-orders/${workOrderId}/collaborators`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ technician_id: technicianId, added_by_id: addedById, notes }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to add teammate to repair crew');
+    }
+    return res.json();
+  },
+
+  removeWorkOrderCollaborator: async (
+    workOrderId: number,
+    technicianId: number,
+    removedById?: number
+  ): Promise<{ success: boolean }> => {
+    try {
+      if (await supabaseService.isTableReady('work_orders')) {
+        await supabaseService.removeWorkOrderCollaborator(workOrderId, technicianId, removedById);
+        return { success: true };
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
+    const query = removedById ? `?removedById=${removedById}` : '';
+    const res = await fetch(`/api/work-orders/${workOrderId}/collaborators/${technicianId}${query}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to remove collaborator');
+    }
+    return res.json();
+  },
+
+  // Employee Issue & Error Reports
+  getIssueReports: async (filters?: {
+    reporterId?: number;
+    status?: string;
+    severity?: string;
+    category?: string;
+    forRole?: string;
+  }): Promise<IssueReport[]> => {
+    try {
+      if (await supabaseService.isTableReady('users')) {
+        return await supabaseService.getIssueReports(filters);
+      }
+    } catch {}
+
+    const params = new URLSearchParams();
+    if (filters?.reporterId) params.append('reporterId', String(filters.reporterId));
+    if (filters?.status) params.append('status', filters.status);
+    if (filters?.severity) params.append('severity', filters.severity);
+    if (filters?.category) params.append('category', filters.category);
+    if (filters?.forRole) params.append('forRole', filters.forRole);
+    const res = await fetch(`/api/issue-reports?${params.toString()}`);
+    if (!res.ok) return [];
+    return res.json();
+  },
+
+  createIssueReport: async (data: {
+    reporter_id: number;
+    reported_user_id: number;
+    work_order_id?: number | null;
+    category: IssueCategory;
+    severity: IssueSeverity;
+    title: string;
+    description: string;
+    attachments?: IssueAttachment[];
+  }): Promise<IssueReport> => {
+    try {
+      if (await supabaseService.isTableReady('users')) {
+        return await supabaseService.createIssueReport(data);
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
+    const res = await fetch('/api/issue-reports', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to submit issue report');
+    }
+    return res.json();
+  },
+
+  updateIssueReportStatus: async (
+    id: number,
+    status: IssueStatus,
+    resolvedById: number,
+    resolutionNotes?: string
+  ): Promise<IssueReport> => {
+    try {
+      if (await supabaseService.isTableReady('users')) {
+        return await supabaseService.updateIssueReportStatus(id, status, resolvedById, resolutionNotes);
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
+    const res = await fetch(`/api/issue-reports/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, resolved_by_id: resolvedById, resolution_notes: resolutionNotes }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to update issue report');
+    }
+    return res.json();
+  },
+
+  deleteIssueReport: async (id: number): Promise<{ success: boolean }> => {
+    try {
+      if (await supabaseService.isTableReady('users')) {
+        await supabaseService.deleteIssueReport(id);
+        return { success: true };
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
+    const res = await fetch(`/api/issue-reports/${id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to delete issue report');
+    }
     return res.json();
   },
 

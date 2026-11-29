@@ -19,7 +19,8 @@ import { useAuth } from '../context/AuthContext';
 
 export const PreventiveMaintenanceView: React.FC = () => {
   const { currentUser } = useAuth();
-  const isAdmin = currentUser?.role === 'manager' || currentUser?.role === 'admin';
+  const isAdmin =
+    currentUser?.role === 'site_engineer' || currentUser?.role === 'manager' || currentUser?.role === 'admin';
 
   const [schedules, setSchedules] = useState<MaintenanceSchedule[]>([]);
   const [checklists, setChecklists] = useState<ChecklistTemplate[]>([]);
@@ -27,8 +28,9 @@ export const PreventiveMaintenanceView: React.FC = () => {
   const [technicians, setTechnicians] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Auto Generate Notification
+  // Auto Generate & Error Notifications
   const [generateMsg, setGenerateMsg] = useState<{ count: number; codes: string[] } | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Add Schedule Modal
   const [showAddModal, setShowAddModal] = useState(false);
@@ -67,23 +69,25 @@ export const PreventiveMaintenanceView: React.FC = () => {
   }, []);
 
   const handleAutoGenerate = async () => {
+    setErrorMsg(null);
     try {
       const res = await api.generateDueWorkOrders(currentUser?.id || 1);
       setGenerateMsg({ count: res.generatedCount, codes: res.generatedCodes });
       fetchData();
     } catch (err: any) {
-      alert(err.message || 'Auto generation failed');
+      setErrorMsg(err.message || 'Auto generation failed');
     }
   };
 
   const handleCreateSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
     try {
       await api.createSchedule(newSchedule);
       setShowAddModal(false);
       fetchData();
     } catch (err: any) {
-      alert(err.message || 'Failed to create schedule');
+      setErrorMsg(err.message || 'Failed to create schedule');
     }
   };
 
@@ -133,6 +137,19 @@ export const PreventiveMaintenanceView: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Error Banner */}
+      {errorMsg && (
+        <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+          <button onClick={() => setErrorMsg(null)} className="text-rose-300 hover:underline cursor-pointer">
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Auto Generation Notification Banner */}
       {generateMsg && (

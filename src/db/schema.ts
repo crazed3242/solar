@@ -8,10 +8,10 @@ export const users = pgTable('users', {
   fullName: text('full_name').notNull(),
   email: text('email').unique().notNull(),
   passwordHash: text('password_hash').notNull(),
-  role: text('role').notNull(), // 'admin' | 'technician'
+  role: text('role').notNull(), // 'admin' | 'manager' | 'site_engineer' | 'employee' | 'technician'
   department: text('department').notNull(),
   phone: text('phone'),
-  status: text('status').notNull().default('active'), // 'active' | 'deactivated'
+  status: text('status').notNull().default('active'), // 'active' | 'pending' | 'deactivated'
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
 });
@@ -248,6 +248,37 @@ export const auditLogs = pgTable('audit_logs', {
   detailsJson: text('details_json'),
   ipAddress: text('ip_address'),
   createdAt: timestamp('created_at').defaultNow(),
+});
+
+// 17. Work Order Collaborators (Group Repairs)
+export const workOrderCollaborators = pgTable('work_order_collaborators', {
+  id: serial('id').primaryKey(),
+  workOrderId: integer('work_order_id').references(() => workOrders.id, { onDelete: 'cascade' }).notNull(),
+  technicianId: integer('technician_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  roleInTeam: text('role_in_team').notNull().default('collaborator'),
+  addedById: integer('added_by_id').references(() => users.id),
+  notes: text('notes'),
+  joinedAt: timestamp('joined_at').defaultNow(),
+});
+
+// 18. Employee Issue & Error Reports
+export const issueReports = pgTable('issue_reports', {
+  id: serial('id').primaryKey(),
+  reportCode: text('report_code').unique().notNull(),
+  reporterId: integer('reporter_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  reportedUserId: integer('reported_user_id').references(() => users.id),
+  workOrderId: integer('work_order_id').references(() => workOrders.id),
+  category: text('category').notNull(),
+  severity: text('severity').notNull().default('medium'),
+  title: text('title').notNull(),
+  description: text('description').notNull(),
+  attachmentsJson: text('attachments_json'),
+  status: text('status').notNull().default('open'),
+  resolutionNotes: text('resolution_notes'),
+  resolvedById: integer('resolved_by_id').references(() => users.id),
+  resolvedAt: timestamp('resolved_at'),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
 });
 
 // Relations

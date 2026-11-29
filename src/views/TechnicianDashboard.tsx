@@ -10,7 +10,11 @@ import {
   ClipboardList,
   Cpu,
   MapPin,
-  Zap
+  Zap,
+  Users,
+  UserPlus,
+  UserMinus,
+  Flag
 } from 'lucide-react';
 import { WorkOrder } from '../types';
 import { api } from '../services/api';
@@ -21,29 +25,45 @@ interface TechnicianDashboardProps {
   onSelectWorkOrder: (woId: number) => void;
   onSubmitReport: (wo: WorkOrder) => void;
   onNavigate?: (tab: string) => void;
+  refreshKey?: number;
 }
 
 export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
   onSelectWorkOrder,
   onSubmitReport,
   onNavigate,
+  refreshKey = 0,
 }) => {
   const { currentUser } = useAuth();
   const [assignedOrders, setAssignedOrders] = useState<WorkOrder[]>([]);
   const [openRequests, setOpenRequests] = useState<WorkOrder[]>([]);
+  const [joinableCrews, setJoinableCrews] = useState<WorkOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [acceptingId, setAcceptingId] = useState<number | null>(null);
+  const [joiningId, setJoiningId] = useState<number | null>(null);
+  const [leavingId, setLeavingId] = useState<number | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const fetchMyOrders = async () => {
     if (!currentUser) return;
     setLoading(true);
     try {
-      const [myOrders, unassignedOrders] = await Promise.all([
+      const [myOrders, unassignedOrders, allOrders] = await Promise.all([
         api.getWorkOrders({ technicianId: currentUser.id }),
         api.getWorkOrders({ unassigned: true }),
+        api.getWorkOrders(),
       ]);
       setAssignedOrders(myOrders);
       setOpenRequests(unassignedOrders);
+
+      const activeCrewCandidates = allOrders.filter(
+        (wo) =>
+          ['assigned', 'acknowledged', 'in_progress', 'on_hold'].includes(wo.status) &&
+          wo.assigned_technician_id &&
+          wo.assigned_technician_id !== currentUser.id &&
+          !(wo.collaborators || []).some((c) => c.technician_id === currentUser.id)
+      );
+      setJoinableCrews(activeCrewCandidates);
     } catch (err) {
       console.error('Failed to load technician orders:', err);
     } finally {
@@ -53,7 +73,7 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
 
   useEffect(() => {
     fetchMyOrders();
-  }, [currentUser]);
+  }, [currentUser, refreshKey]);
 
   const needAck = assignedOrders.filter((w) => w.status === 'assigned');
   const inProgress = assignedOrders.filter((w) => ['acknowledged', 'in_progress', 'on_hold'].includes(w.status));
@@ -63,14 +83,54 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
   const handleAcceptRequest = async (woId: number, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!currentUser) return;
+    setFeedback(null);
     try {
       setAcceptingId(woId);
       await api.acceptWorkOrder(woId, currentUser.id);
+      setFeedback({ type: 'success', message: 'Repair job claimed! Open it anytime to pull in fellow workers.' });
       await fetchMyOrders();
-    } catch (err) {
-      console.error('Failed to accept work order:', err);
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err.message || 'Failed to accept work order' });
     } finally {
       setAcceptingId(null);
+    }
+  };
+
+  const handleJoinCrew = async (wo: WorkOrder, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!currentUser) return;
+    setFeedback(null);
+    try {
+      setJoiningId(wo.id);
+      await api.addWorkOrderCollaborator(wo.id, currentUser.id, currentUser.id);
+      setFeedback({
+        type: 'success',
+        message: `You joined ${wo.technician_name || 'the lead worker'}'s crew on ${wo.work_order_code}.`,
+      });
+      await fetchMyOrders();
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err.message || 'Failed to join repair crew' });
+    } finally {
+      setJoiningId(null);
+    }
+  };
+
+  const handleLeaveCrew = async (wo: WorkOrder, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!currentUser) return;
+    setFeedback(null);
+    try {
+      setLeavingId(wo.id);
+      await api.removeWorkOrderCollaborator(wo.id, currentUser.id, currentUser.id);
+      setFeedback({
+        type: 'success',
+        message: `You left the repair crew on ${wo.work_order_code}.`,
+      });
+      await fetchMyOrders();
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err.message || 'Failed to leave repair crew' });
+    } finally {
+      setLeavingId(null);
     }
   };
 
@@ -93,7 +153,7 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
       {/* Welcome Header */}
       <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-xl font-bold text-slate-100">
               Welcome, {currentUser?.full_name}
             </h2>
@@ -106,26 +166,46 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
           </p>
         </div>
 
-        {/* Quick Quick Employee Actions */}
+        {/* Quick Employee Actions */}
         {onNavigate && (
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => onNavigate('daily_activity')}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors flex items-center gap-1.5"
+              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <Calendar className="w-3.5 h-3.5 text-cyan-400" />
               Daily Activity Log
             </button>
             <button
-              onClick={() => onNavigate('inventory')}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors flex items-center gap-1.5"
+              onClick={() => onNavigate('equipment')}
+              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <Wrench className="w-3.5 h-3.5 text-emerald-400" />
-              Check Parts
+              <Cpu className="w-3.5 h-3.5 text-emerald-400" />
+              Equipment Registry
+            </button>
+            <button
+              onClick={() => onNavigate('issue_reports')}
+              className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold border border-rose-500/40 transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              <Flag className="w-3.5 h-3.5 text-rose-400" />
+              Report Issue / Error
             </button>
           </div>
         )}
       </div>
+
+      {feedback && (
+        <div className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+          feedback.type === 'success'
+            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+            : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+        }`}>
+          <span>{feedback.message}</span>
+          <button onClick={() => setFeedback(null)} className="text-[11px] font-mono opacity-80 hover:opacity-100 cursor-pointer">
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Field Operational Metrics (Employee Focused Only) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 font-mono">
@@ -140,9 +220,9 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
 
         <div className="p-4 rounded-xl bg-slate-850 border border-slate-800 flex items-center justify-between">
           <div>
-            <span className="text-[10px] text-slate-400 uppercase tracking-wider block">In Progress</span>
+            <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Active Crew Jobs</span>
             <span className="text-2xl font-bold text-cyan-400 mt-1 block">{inProgress.length}</span>
-            <span className="text-[10px] text-slate-500">Currently executing</span>
+            <span className="text-[10px] text-slate-500">Lead & team repairs</span>
           </div>
           <Wrench className="w-6 h-6 text-cyan-400/40" />
         </div>
@@ -174,13 +254,13 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
             <div>
               <strong className="block text-rose-200">Attention: {needRevision.length} Maintenance Report(s) Returned for Revision</strong>
               <span className="text-rose-300/80 text-[11px]">
-                Please review administrator notes, adjust findings or attach required photos, and re-submit.
+                Please review reviewer notes, adjust findings or attach required photos, and re-submit.
               </span>
             </div>
           </div>
           <button
             onClick={() => onSubmitReport(needRevision[0])}
-            className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shrink-0 transition-colors"
+            className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shrink-0 transition-colors cursor-pointer"
           >
             Revise Report #{needRevision[0].work_order_code} →
           </button>
@@ -203,7 +283,7 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              Broadcasted repair and preventive tasks from Admin. Accept any request to claim it and immediately start repair work.
+              Dispatched repair and preventive tasks from Site Engineers & Managers. Accept a task to lead it, then pull in teammates for group repairs.
             </p>
           </div>
         </div>
@@ -254,7 +334,7 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                     <button
                       disabled={isClaiming}
                       onClick={(e) => handleAcceptRequest(wo.id, e)}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all disabled:opacity-50"
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer"
                     >
                       {isClaiming ? (
                         <>
@@ -273,6 +353,74 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
           </div>
         )}
       </div>
+
+      {/* Team Up: Active Field Repairs Available to Join */}
+      {joinableCrews.length > 0 && (
+        <div className="p-5 rounded-2xl bg-gradient-to-r from-cyan-500/10 via-slate-850 to-slate-850 border border-cyan-500/30 space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="p-1.5 rounded-lg bg-cyan-500/20 text-cyan-400">
+                  <Users className="w-4 h-4" />
+                </span>
+                <h3 className="font-bold text-sm uppercase tracking-wider text-slate-100">
+                  Team Up — Active Field Repairs
+                </h3>
+                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold">
+                  {joinableCrews.length} Active Crew{joinableCrews.length > 1 ? 's' : ''}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-1">
+                Join a fellow worker&apos;s ongoing solar panel repair to collaborate as a group crew.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {joinableCrews.map((wo) => {
+              const statusBadge = getStatusBadge(wo.status);
+              const crewSize = 1 + (wo.collaborators?.length || 0);
+              const isJoining = joiningId === wo.id;
+              return (
+                <div
+                  key={wo.id}
+                  onClick={() => onSelectWorkOrder(wo.id)}
+                  className="p-4 rounded-xl bg-slate-900 border border-slate-700/80 hover:border-cyan-500/50 transition-all cursor-pointer flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-amber-400 font-bold text-xs">{wo.work_order_code}</span>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
+                        {statusBadge.label}
+                      </span>
+                    </div>
+                    <div className="text-sm font-bold text-slate-100">{wo.equipment_name}</div>
+                    <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
+                      <MapPin className="w-3 h-3 text-cyan-400 shrink-0" />
+                      <span className="truncate">{wo.plant_section}</span>
+                    </div>
+                    <div className="text-[11px] font-mono text-cyan-300">
+                      Lead: <span className="text-slate-100 font-semibold">{wo.technician_name}</span> • Crew: {crewSize}
+                    </div>
+                  </div>
+
+                  <div className="pt-2.5 border-t border-slate-800 flex items-center justify-between">
+                    <span className="text-[10px] font-mono text-slate-500">Click card to inspect</span>
+                    <button
+                      disabled={isJoining}
+                      onClick={(e) => handleJoinCrew(wo, e)}
+                      className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      {isJoining ? 'Joining...' : 'Join Crew'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Main Sections Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -295,20 +443,32 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
             <div className="space-y-2.5">
               {needAck.map((wo) => {
                 const priorityBadge = getPriorityBadge(wo.priority);
+                const isLead = wo.assigned_technician_id === currentUser?.id;
+                const extraCrew = wo.collaborators?.length || 0;
                 return (
                   <div
                     key={wo.id}
                     onClick={() => onSelectWorkOrder(wo.id)}
                     className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 transition-colors cursor-pointer space-y-2 text-xs"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-between flex-wrap gap-1.5">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono text-amber-400 font-bold">{wo.work_order_code}</span>
-                        <span className={`px-2 py-0.2 rounded text-[10px] uppercase font-bold ${
+                        <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold ${
                           wo.type === 'corrective' ? 'bg-rose-500/20 text-rose-400' : 'bg-blue-500/20 text-blue-400'
                         }`}>
                           {wo.type}
                         </span>
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                          isLead ? 'bg-amber-500/15 text-amber-300' : 'bg-cyan-500/15 text-cyan-300'
+                        }`}>
+                          {isLead ? 'Lead' : 'Crew Member'}
+                        </span>
+                        {extraCrew > 0 && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-500/15 text-cyan-300">
+                            +{extraCrew} crew
+                          </span>
+                        )}
                       </div>
                       <span className={`text-[10px] font-mono ${priorityBadge.text}`}>
                         {priorityBadge.label} Priority
@@ -318,14 +478,26 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                     <div className="font-semibold text-slate-200">{wo.equipment_name} ({wo.asset_id})</div>
                     <p className="text-slate-400 text-xs line-clamp-2">{wo.problem_description}</p>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-[10px] font-mono">
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-[10px] font-mono gap-2">
                       <span className="text-slate-500">Due: {formatPHTDate(wo.due_date)}</span>
-                      <button
-                        onClick={(e) => handleAcknowledge(wo.id, e)}
-                        className="px-3 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs shadow-xs"
-                      >
-                        Acknowledge Job
-                      </button>
+                      <div className="flex items-center gap-2">
+                        {!isLead && (
+                          <button
+                            disabled={leavingId === wo.id}
+                            onClick={(e) => handleLeaveCrew(wo, e)}
+                            className="px-2.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 font-semibold text-xs inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <UserMinus className="w-3 h-3" />
+                            {leavingId === wo.id ? 'Leaving...' : 'Leave Crew'}
+                          </button>
+                        )}
+                        <button
+                          onClick={(e) => handleAcknowledge(wo.id, e)}
+                          className="px-3 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs shadow-xs cursor-pointer"
+                        >
+                          Acknowledge Job
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -353,14 +525,28 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
             <div className="space-y-2.5">
               {inProgress.map((wo) => {
                 const statusBadge = getStatusBadge(wo.status);
+                const isLead = wo.assigned_technician_id === currentUser?.id;
+                const extraCrew = wo.collaborators?.length || 0;
                 return (
                   <div
                     key={wo.id}
                     onClick={() => onSelectWorkOrder(wo.id)}
                     className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 transition-colors cursor-pointer space-y-2 text-xs"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-amber-400 font-bold">{wo.work_order_code}</span>
+                    <div className="flex items-center justify-between flex-wrap gap-1.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-amber-400 font-bold">{wo.work_order_code}</span>
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                          isLead ? 'bg-amber-500/15 text-amber-300' : 'bg-cyan-500/15 text-cyan-300'
+                        }`}>
+                          {isLead ? 'Lead' : 'Crew Member'}
+                        </span>
+                        {extraCrew > 0 && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-500/15 text-cyan-300 inline-flex items-center gap-1">
+                            <Users className="w-3 h-3" /> +{extraCrew} crew
+                          </span>
+                        )}
+                      </div>
                       <span className={`px-2 py-0.5 rounded text-[10px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
                         {statusBadge.label}
                       </span>
@@ -369,13 +555,23 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                     <div className="font-semibold text-slate-200">{wo.equipment_name}</div>
                     <p className="text-slate-400 text-xs line-clamp-1">{wo.problem_description}</p>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-[10px] font-mono">
-                      <span className="text-slate-500">{wo.plant_section}</span>
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-[10px] font-mono gap-2">
+                      <span className="text-slate-500">{wo.plant_section} • Click to pull in crew</span>
                       <div className="flex items-center gap-2">
+                        {!isLead && (
+                          <button
+                            disabled={leavingId === wo.id}
+                            onClick={(e) => handleLeaveCrew(wo, e)}
+                            className="px-2.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 font-semibold text-xs inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <UserMinus className="w-3 h-3" />
+                            {leavingId === wo.id ? 'Leaving...' : 'Leave Crew'}
+                          </button>
+                        )}
                         {wo.status === 'acknowledged' && (
                           <button
                             onClick={(e) => handleStartWork(wo.id, e)}
-                            className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-medium text-xs shadow-xs"
+                            className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-medium text-xs shadow-xs cursor-pointer"
                           >
                             Start Work
                           </button>
@@ -386,7 +582,7 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                               e.stopPropagation();
                               onSubmitReport(wo);
                             }}
-                            className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs"
+                            className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs cursor-pointer"
                           >
                             Complete & Send Report →
                           </button>

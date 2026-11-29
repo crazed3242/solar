@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS public.users (
   full_name TEXT NOT NULL,
   email TEXT UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK(role IN ('admin', 'manager', 'employee', 'technician')),
+  role TEXT NOT NULL CHECK(role IN ('admin', 'manager', 'site_engineer', 'employee', 'technician')),
   department TEXT NOT NULL,
   phone TEXT,
   status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'pending', 'deactivated')),
@@ -254,6 +254,38 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
   created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
+-- 17. Work Order Collaborators (Group Repairs / Teaming Up)
+CREATE TABLE IF NOT EXISTS public.work_order_collaborators (
+  id SERIAL PRIMARY KEY,
+  work_order_id INTEGER REFERENCES public.work_orders(id) ON DELETE CASCADE NOT NULL,
+  technician_id INTEGER REFERENCES public.users(id) ON DELETE CASCADE NOT NULL,
+  role_in_team TEXT NOT NULL DEFAULT 'collaborator' CHECK(role_in_team IN ('lead', 'collaborator')),
+  added_by_id INTEGER REFERENCES public.users(id) ON DELETE SET NULL,
+  notes TEXT,
+  joined_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+  UNIQUE(work_order_id, technician_id)
+);
+
+-- 18. Employee Issue & Error Reports (Reporting Site Engineers / Managers)
+CREATE TABLE IF NOT EXISTS public.issue_reports (
+  id SERIAL PRIMARY KEY,
+  report_code TEXT UNIQUE NOT NULL,
+  reporter_id INTEGER REFERENCES public.users(id) ON DELETE CASCADE NOT NULL,
+  reported_user_id INTEGER REFERENCES public.users(id) ON DELETE SET NULL,
+  work_order_id INTEGER REFERENCES public.work_orders(id) ON DELETE SET NULL,
+  category TEXT NOT NULL CHECK(category IN ('conflicting_instructions', 'assignment_error', 'coordination_issue', 'safety_concern', 'communication_gap', 'other')),
+  severity TEXT NOT NULL DEFAULT 'medium' CHECK(severity IN ('low', 'medium', 'high', 'critical')),
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  attachments_json TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'under_review', 'resolved', 'dismissed')),
+  resolution_notes TEXT,
+  resolved_by_id INTEGER REFERENCES public.users(id) ON DELETE SET NULL,
+  resolved_at TIMESTAMP WITH TIME ZONE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
 -- ==============================================================================
 -- ENABLE ROW LEVEL SECURITY (RLS) & PUBLIC ANON ACCESS POLICIES
 -- ==============================================================================
@@ -273,6 +305,8 @@ ALTER TABLE public.attachments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.approvals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.work_order_collaborators ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.issue_reports ENABLE ROW LEVEL SECURITY;
 
 -- Allow anon full access for all tables in this power plant operations app
 DO $$

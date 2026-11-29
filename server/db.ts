@@ -139,6 +139,8 @@ export async function resetAllDataToCleanSlate() {
   try {
     await client.query('BEGIN');
     await client.query(`
+      DELETE FROM issue_reports;
+      DELETE FROM work_order_collaborators;
       DELETE FROM approvals;
       DELETE FROM attachments;
       DELETE FROM checklist_results;

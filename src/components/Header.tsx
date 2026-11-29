@@ -11,7 +11,8 @@ import {
   UserCheck,
   ChevronDown,
   LogOut,
-  Database
+  Database,
+  Compass
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { formatPHTDateTime } from '../utils/formatters';
@@ -189,12 +190,16 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onNavigate, onO
                 ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
                 : currentUser?.role === 'manager'
                   ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                  : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
+                  : currentUser?.role === 'site_engineer'
+                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
+                    : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
             }`}>
               {currentUser?.role === 'admin' ? (
                 <ShieldCheck className="w-4 h-4" />
               ) : currentUser?.role === 'manager' ? (
                 <UserCheck className="w-4 h-4" />
+              ) : currentUser?.role === 'site_engineer' ? (
+                <Compass className="w-4 h-4" />
               ) : (
                 <Wrench className="w-3.5 h-3.5" />
               )}
@@ -210,13 +215,17 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onNavigate, onO
                     ? 'text-amber-400'
                     : currentUser?.role === 'manager'
                       ? 'text-emerald-400'
-                      : 'text-cyan-400'
+                      : currentUser?.role === 'site_engineer'
+                        ? 'text-indigo-400'
+                        : 'text-cyan-400'
                 }`}>
                   {currentUser?.role === 'admin'
                     ? 'ADMIN'
                     : currentUser?.role === 'manager'
                       ? 'MANAGER'
-                      : 'EMPLOYEE'}
+                      : currentUser?.role === 'site_engineer'
+                        ? 'SITE ENGINEER'
+                        : 'EMPLOYEE'}
                 </span>
                 <span className="text-slate-500">•</span>
                 <span className="text-slate-400">{currentUser?.employee_id}</span>
@@ -246,13 +255,17 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onNavigate, onO
                       ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
                       : currentUser?.role === 'manager'
                         ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                        : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
+                        : currentUser?.role === 'site_engineer'
+                          ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                          : 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30'
                   }`}>
                     {currentUser?.role === 'admin'
                       ? 'System Administrator'
                       : currentUser?.role === 'manager'
                         ? 'Operations Manager'
-                        : 'Field Employee'}
+                        : currentUser?.role === 'site_engineer'
+                          ? 'Site Engineer'
+                          : 'Field Employee'}
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-[11px]">

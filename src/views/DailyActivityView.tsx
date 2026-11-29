@@ -28,7 +28,8 @@ interface DailyActivityViewProps {
 
 export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWorkOrder }) => {
   const { currentUser } = useAuth();
-  const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'manager';
+  const isAdmin =
+    currentUser?.role === 'admin' || currentUser?.role === 'manager' || currentUser?.role === 'site_engineer';
 
   // Filters
   const [selectedDate, setSelectedDate] = useState<string>('');

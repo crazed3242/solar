@@ -30,7 +30,8 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
 }) => {
   const { currentUser } = useAuth();
   const isAdminOnly = currentUser?.role === 'admin';
-  const canManageEquipment = currentUser?.role === 'manager' || currentUser?.role === 'admin';
+  const canManageEquipment =
+    currentUser?.role === 'manager' || currentUser?.role === 'site_engineer' || currentUser?.role === 'admin';
 
   const [equipmentList, setEquipmentList] = useState<Equipment[]>([]);
   const [loading, setLoading] = useState(true);

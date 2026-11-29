@@ -11,6 +11,11 @@ import {
   NotificationItem,
   AuditLogItem,
   DailyActivityItem,
+  WorkOrderCollaborator,
+  IssueReport,
+  IssueCategory,
+  IssueSeverity,
+  IssueStatus,
 } from '../types';
 
 export const supabaseService = {
@@ -101,13 +106,18 @@ export const supabaseService = {
     full_name: string;
     email: string;
     password: string;
-    role?: 'employee' | 'manager';
+    role?: 'employee' | 'manager' | 'site_engineer';
     employee_id?: string;
     department?: string;
     phone?: string;
   }): Promise<{ user: User; message: string }> => {
     const cleanEmail = data.email.trim().toLowerCase();
-    const targetRole = data.role === 'manager' ? 'manager' : 'employee';
+    const targetRole: 'employee' | 'manager' | 'site_engineer' =
+      data.role === 'manager'
+        ? 'manager'
+        : data.role === 'site_engineer'
+          ? 'site_engineer'
+          : 'employee';
 
     // Check duplicate email
     const { data: existing } = await supabase.from('users').select('id').ilike('email', cleanEmail).limit(1);
@@ -123,6 +133,12 @@ export const supabaseService = {
           .select('*', { count: 'exact', head: true })
           .eq('role', 'manager');
         cleanEmpId = `EMP-MGR-${(count || 0) + 101}`;
+      } else if (targetRole === 'site_engineer') {
+        const { count } = await supabase
+          .from('users')
+          .select('*', { count: 'exact', head: true })
+          .eq('role', 'site_engineer');
+        cleanEmpId = `EMP-ENG-${(count || 0) + 101}`;
       } else {
         const { count } = await supabase
           .from('users')
@@ -143,6 +159,13 @@ export const supabaseService = {
     }
     const password_hash = bcrypt.hashSync(rawPassword, 10);
 
+    const defaultDept =
+      targetRole === 'manager'
+        ? 'Operations Management'
+        : targetRole === 'site_engineer'
+          ? 'Site Engineering & Dispatch'
+          : 'Electrical Maintenance';
+
     const { data: created, error } = await supabase
       .from('users')
       .insert({
@@ -151,14 +174,19 @@ export const supabaseService = {
         email: cleanEmail,
         password_hash,
         role: targetRole,
-        department: (data.department || 'Electrical Maintenance').trim(),
+        department: (data.department || defaultDept).trim(),
         phone: (data.phone || '').trim(),
         status: 'pending',
       })
       .select('id, employee_id, full_name, email, role, department, phone, status, created_at')
       .single();
 
-    if (error) throw error;
+    if (error) {
+      if (error.code === '23514' && targetRole === 'site_engineer') {
+        throw new Error('The Site Engineer role requires a one-time Supabase schema update. Please ask your Admin to run the latest SQL migration in Supabase SQL Editor.');
+      }
+      throw error;
+    }
 
     try {
       await supabase.from('audit_logs').insert({
@@ -262,7 +290,7 @@ export const supabaseService = {
     }
     const password_hash = bcrypt.hashSync(rawPassword, 10);
 
-    const allowedRoles = ['admin', 'manager', 'employee', 'technician'];
+    const allowedRoles = ['admin', 'manager', 'site_engineer', 'employee', 'technician'];
     const targetRole = userData.role && allowedRoles.includes(userData.role) ? userData.role : 'employee';
 
     const { data, error } = await supabase
@@ -280,7 +308,12 @@ export const supabaseService = {
       .select('id, employee_id, full_name, email, role, department, phone, status, created_at')
       .single();
 
-    if (error) throw error;
+    if (error) {
+      if (error.code === '23514' && targetRole === 'site_engineer') {
+        throw new Error('The Site Engineer role requires running the one-time SQL migration in your Supabase SQL Editor first.');
+      }
+      throw error;
+    }
 
     try {
       await supabase.from('audit_logs').insert({
@@ -340,6 +373,10 @@ export const supabaseService = {
 
     // Clean up non-restricting references before removing user
     await supabase.from('notifications').delete().eq('user_id', userId);
+    try {
+      await supabase.from('work_order_collaborators').delete().eq('technician_id', userId);
+      await supabase.from('issue_reports').delete().eq('reporter_id', userId);
+    } catch {}
     await supabase.from('technician_assignments').delete().eq('technician_id', userId);
     await supabase.from('technician_assignments').delete().eq('assigned_by_id', userId);
     await supabase
@@ -473,9 +510,22 @@ export const supabaseService = {
     search?: string;
     unassigned?: boolean;
   }): Promise<WorkOrder[]> => {
+    let collabWoIds: number[] = [];
+    if (filters?.technicianId) {
+      try {
+        const { data: myCollabRows, error: colErr } = await supabase
+          .from('work_order_collaborators')
+          .select('work_order_id')
+          .eq('technician_id', filters.technicianId);
+        if (!colErr && myCollabRows) {
+          collabWoIds = myCollabRows.map((r: any) => Number(r.work_order_id));
+        }
+      } catch {}
+    }
+
     let q = supabase
       .from('work_orders')
-      .select('*, equipment:equipment(name, asset_id, category), technician:users!assigned_technician_id(full_name, employee_id), creator:users!created_by_id(full_name)');
+      .select('*, equipment:equipment(name, asset_id, category), technician:users!assigned_technician_id(full_name, employee_id), creator:users!created_by_id(full_name, role)');
 
     if (filters?.status && filters.status !== 'all') {
       q = q.eq('status', filters.status);
@@ -484,7 +534,11 @@ export const supabaseService = {
       q = q.eq('type', filters.type);
     }
     if (filters?.technicianId) {
-      q = q.eq('assigned_technician_id', filters.technicianId);
+      if (collabWoIds.length > 0) {
+        q = q.or(`assigned_technician_id.eq.${filters.technicianId},id.in.(${collabWoIds.join(',')})`);
+      } else {
+        q = q.eq('assigned_technician_id', filters.technicianId);
+      }
     }
     if (filters?.equipmentId) {
       q = q.eq('equipment_id', filters.equipmentId);
@@ -500,6 +554,31 @@ export const supabaseService = {
     const { data, error } = await q;
     if (error) throw error;
 
+    const woIds = (data || []).map((w: any) => w.id);
+    const collabMap = new Map<number, WorkOrderCollaborator[]>();
+    if (woIds.length > 0) {
+      try {
+        const { data: colRows, error: colErr } = await supabase
+          .from('work_order_collaborators')
+          .select('*, technician:users!technician_id(full_name, employee_id, department), added_by:users!added_by_id(full_name)')
+          .in('work_order_id', woIds)
+          .order('joined_at', { ascending: true });
+        if (!colErr && colRows) {
+          for (const row of colRows as any[]) {
+            const list = collabMap.get(row.work_order_id) || [];
+            list.push({
+              ...row,
+              technician_name: row.technician?.full_name,
+              technician_employee_id: row.technician?.employee_id,
+              technician_department: row.technician?.department,
+              added_by_name: row.added_by?.full_name,
+            });
+            collabMap.set(row.work_order_id, list);
+          }
+        }
+      } catch {}
+    }
+
     return (data || []).map((w: any) => ({
       ...w,
       equipment_name: w.equipment?.name,
@@ -508,25 +587,28 @@ export const supabaseService = {
       technician_name: w.technician?.full_name,
       technician_employee_id: w.technician?.employee_id,
       created_by_name: w.creator?.full_name,
+      created_by_role: w.creator?.role,
+      collaborators: collabMap.get(w.id) || [],
     }));
   },
 
   getWorkOrder: async (id: number): Promise<WorkOrder> => {
     const { data: wo, error } = await supabase
       .from('work_orders')
-      .select('*, equipment:equipment(*), technician:users!assigned_technician_id(*), creator:users!created_by_id(full_name)')
+      .select('*, equipment:equipment(*), technician:users!assigned_technician_id(*), creator:users!created_by_id(full_name, role)')
       .eq('id', id)
       .single();
 
     if (error) throw error;
 
-    const [statusHistory, report, partsUsed, attachmentsRes, checklistResults, approvals] = await Promise.all([
+    const [statusHistory, report, partsUsed, attachmentsRes, checklistResults, approvals, collabRes] = await Promise.all([
       supabase.from('work_order_status_history').select('*, user:users(full_name)').eq('work_order_id', id).order('timestamp', { ascending: true }),
       supabase.from('maintenance_reports').select('*, technician:users(full_name)').eq('work_order_id', id).maybeSingle(),
       supabase.from('work_order_parts').select('*, part:parts_inventory(*), user:users(full_name)').eq('work_order_id', id),
       supabase.from('attachments').select('*, user:users(full_name)').eq('work_order_id', id).order('uploaded_at', { ascending: true }),
       supabase.from('checklist_results').select('*').eq('work_order_id', id),
       supabase.from('approvals').select('*, reviewer:users(full_name)').eq('work_order_id', id).order('reviewed_at', { ascending: false }),
+      supabase.from('work_order_collaborators').select('*, technician:users!technician_id(full_name, employee_id, department), added_by:users!added_by_id(full_name)').eq('work_order_id', id).order('joined_at', { ascending: true }),
     ]);
 
     let attachmentRows = attachmentsRes.data || [];
@@ -534,6 +616,16 @@ export const supabaseService = {
       const fallbackAtt = await supabase.from('attachments').select('*').eq('work_order_id', id).order('uploaded_at', { ascending: true });
       attachmentRows = fallbackAtt.data || [];
     }
+
+    const collaborators: WorkOrderCollaborator[] = !collabRes.error && collabRes.data
+      ? (collabRes.data as any[]).map((c) => ({
+          ...c,
+          technician_name: c.technician?.full_name,
+          technician_employee_id: c.technician?.employee_id,
+          technician_department: c.technician?.department,
+          added_by_name: c.added_by?.full_name,
+        }))
+      : [];
 
     return {
       ...wo,
@@ -546,12 +638,14 @@ export const supabaseService = {
       technician_email: wo.technician?.email,
       technician_phone: wo.technician?.phone,
       created_by_name: wo.creator?.full_name,
+      created_by_role: wo.creator?.role,
       statusHistory: (statusHistory.data || []).map((h: any) => ({ ...h, changed_by_name: h.user?.full_name })),
       report: report.data ? { ...report.data, technician_name: report.data.technician?.full_name } : null,
       partsUsed: (partsUsed.data || []).map((p: any) => ({ ...p, part_name: p.part?.name, part_code: p.part?.part_code, unit: p.part?.unit, issued_by_name: p.user?.full_name })),
       attachments: attachmentRows.map((a: any) => ({ ...a, uploaded_by_name: a.user?.full_name })),
       checklistResults: checklistResults.data || [],
       approvals: (approvals.data || []).map((a: any) => ({ ...a, reviewer_name: a.reviewer?.full_name })),
+      collaborators,
     };
   },
 
@@ -681,6 +775,9 @@ export const supabaseService = {
   deleteWorkOrder: async (id: number): Promise<void> => {
     const { data: wo } = await supabase.from('work_orders').select('work_order_code').eq('id', id).maybeSingle();
 
+    try {
+      await supabase.from('work_order_collaborators').delete().eq('work_order_id', id);
+    } catch {}
     await supabase.from('attachments').delete().eq('work_order_id', id);
     await supabase.from('work_order_parts').delete().eq('work_order_id', id);
     await supabase.from('approvals').delete().eq('work_order_id', id);
@@ -1896,8 +1993,499 @@ export const supabaseService = {
     };
   },
 
+  // Collaborative Group Repairs
+  addWorkOrderCollaborator: async (
+    workOrderId: number,
+    technicianId: number,
+    addedById: number,
+    notes?: string
+  ): Promise<WorkOrderCollaborator> => {
+    const { data: wo, error: woErr } = await supabase
+      .from('work_orders')
+      .select('id, work_order_code, status, assigned_technician_id, equipment_id')
+      .eq('id', workOrderId)
+      .single();
+    if (woErr || !wo) throw new Error('Work order not found.');
+    if (['approved', 'closed', 'cancelled'].includes(wo.status)) {
+      throw new Error('Cannot add collaborators to a closed, approved, or cancelled work order.');
+    }
+    if (Number(wo.assigned_technician_id) === Number(technicianId)) {
+      throw new Error('This employee is already the Lead Technician on this work order.');
+    }
+
+    const { data: tech, error: techErr } = await supabase
+      .from('users')
+      .select('id, full_name, employee_id, department, role, status')
+      .eq('id', technicianId)
+      .single();
+    if (techErr || !tech) throw new Error('Selected worker account was not found.');
+    if (tech.status !== 'active') throw new Error('Only active employees can join a repair crew.');
+    if (tech.role !== 'employee' && tech.role !== 'technician') {
+      throw new Error('Only field employees can be added as repair crew collaborators.');
+    }
+
+    const { data: actor } = await supabase
+      .from('users')
+      .select('id, full_name, email, role')
+      .eq('id', addedById)
+      .maybeSingle();
+
+    const { data: created, error } = await supabase
+      .from('work_order_collaborators')
+      .insert({
+        work_order_id: workOrderId,
+        technician_id: technicianId,
+        role_in_team: 'collaborator',
+        added_by_id: addedById,
+        notes: (notes || '').trim() || (addedById === technicianId ? 'Joined repair crew' : `Added by ${actor?.full_name || 'Lead Worker'}`),
+      })
+      .select('*, technician:users!technician_id(full_name, employee_id, department), added_by:users!added_by_id(full_name)')
+      .single();
+
+    if (error) {
+      if (error.code === 'PGRST205') {
+        throw new Error('Group collaboration table is not initialized yet. Please ask your Admin to run the latest Supabase SQL migration.');
+      }
+      if (error.code === '23505') {
+        throw new Error(`${tech.full_name} is already part of this repair crew.`);
+      }
+      throw error;
+    }
+
+    const isSelfJoin = Number(addedById) === Number(technicianId);
+    const historyNote = isSelfJoin
+      ? `${tech.full_name} joined the repair crew as collaborator`
+      : `${actor?.full_name || 'Teammate'} pulled in ${tech.full_name} to collaborate on this repair`;
+
+    try {
+      await supabase.from('work_order_status_history').insert({
+        work_order_id: workOrderId,
+        from_status: wo.status,
+        to_status: wo.status,
+        changed_by_id: addedById,
+        notes: historyNote,
+      });
+    } catch {}
+
+    try {
+      const notifs: any[] = [];
+      if (!isSelfJoin) {
+        notifs.push({
+          user_id: technicianId,
+          title: `Teamed Up on ${wo.work_order_code}`,
+          message: `${actor?.full_name || 'A teammate'} added you to the repair crew for ${wo.work_order_code}.`,
+          type: 'assignment',
+          work_order_id: workOrderId,
+          equipment_id: wo.equipment_id,
+        });
+      }
+      if (wo.assigned_technician_id && Number(wo.assigned_technician_id) !== Number(addedById)) {
+        notifs.push({
+          user_id: wo.assigned_technician_id,
+          title: `Crew Update: ${wo.work_order_code}`,
+          message: `${tech.full_name} joined your repair crew on ${wo.work_order_code}.`,
+          type: 'assignment',
+          work_order_id: workOrderId,
+          equipment_id: wo.equipment_id,
+        });
+      }
+      if (notifs.length > 0) {
+        await supabase.from('notifications').insert(notifs);
+      }
+    } catch {}
+
+    try {
+      await supabase.from('audit_logs').insert({
+        user_id: addedById,
+        user_email: actor?.email || 'employee',
+        user_role: actor?.role || 'employee',
+        action: 'ADD_WORK_ORDER_COLLABORATOR',
+        entity_type: 'work_orders',
+        entity_id: String(workOrderId),
+        details_json: JSON.stringify({
+          work_order_code: wo.work_order_code,
+          collaborator_id: technicianId,
+          collaborator_name: tech.full_name,
+          self_joined: isSelfJoin,
+        }),
+        ip_address: 'Browser Client',
+      });
+    } catch {}
+
+    return {
+      ...created,
+      technician_name: created.technician?.full_name || tech.full_name,
+      technician_employee_id: created.technician?.employee_id || tech.employee_id,
+      technician_department: created.technician?.department || tech.department,
+      added_by_name: created.added_by?.full_name || actor?.full_name,
+    };
+  },
+
+  removeWorkOrderCollaborator: async (
+    workOrderId: number,
+    technicianId: number,
+    removedById?: number
+  ): Promise<void> => {
+    const { data: wo } = await supabase
+      .from('work_orders')
+      .select('status, work_order_code')
+      .eq('id', workOrderId)
+      .maybeSingle();
+    const { data: tech } = await supabase
+      .from('users')
+      .select('full_name')
+      .eq('id', technicianId)
+      .maybeSingle();
+
+    const { error } = await supabase
+      .from('work_order_collaborators')
+      .delete()
+      .eq('work_order_id', workOrderId)
+      .eq('technician_id', technicianId);
+    if (error && error.code !== 'PGRST205') throw error;
+
+    try {
+      if (wo && removedById) {
+        await supabase.from('work_order_status_history').insert({
+          work_order_id: workOrderId,
+          from_status: wo.status,
+          to_status: wo.status,
+          changed_by_id: removedById,
+          notes: `${tech?.full_name || `Worker #${technicianId}`} left or was removed from the repair crew`,
+        });
+      }
+      await supabase.from('audit_logs').insert({
+        user_id: removedById || null,
+        user_email: 'user',
+        user_role: 'employee',
+        action: 'REMOVE_WORK_ORDER_COLLABORATOR',
+        entity_type: 'work_orders',
+        entity_id: String(workOrderId),
+        details_json: JSON.stringify({
+          work_order_code: wo?.work_order_code,
+          collaborator_id: technicianId,
+          collaborator_name: tech?.full_name,
+        }),
+        ip_address: 'Browser Client',
+      });
+    } catch {}
+  },
+
+  // Employee Issue & Error Reports (Reporting Site Engineers / Managers)
+  getIssueReports: async (filters?: {
+    reporterId?: number;
+    status?: string;
+    severity?: string;
+    category?: string;
+    forRole?: string;
+  }): Promise<IssueReport[]> => {
+    let q = supabase
+      .from('issue_reports')
+      .select(
+        '*, reporter:users!reporter_id(full_name, employee_id, department), reported_user:users!reported_user_id(full_name, role, employee_id), resolved_by:users!resolved_by_id(full_name), work_order:work_orders(work_order_code)'
+      );
+
+    if (filters?.reporterId) {
+      q = q.eq('reporter_id', filters.reporterId);
+    }
+    if (filters?.status && filters.status !== 'all') {
+      q = q.eq('status', filters.status);
+    }
+    if (filters?.severity && filters.severity !== 'all') {
+      q = q.eq('severity', filters.severity);
+    }
+    if (filters?.category && filters.category !== 'all') {
+      q = q.eq('category', filters.category);
+    }
+
+    q = q.order('created_at', { ascending: false });
+    const { data, error } = await q;
+    if (error) {
+      if (error.code === 'PGRST205') return [];
+      throw error;
+    }
+
+    let mapped: IssueReport[] = (data || []).map((r: any) => {
+      let parsedAttachments: any[] = [];
+      if (r.attachments_json) {
+        try {
+          const parsed = JSON.parse(r.attachments_json);
+          if (Array.isArray(parsed)) {
+            parsedAttachments = parsed.filter(
+              (a) => typeof a?.file_data === 'string' && /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(a.file_data)
+            );
+          }
+        } catch {}
+      }
+      return {
+        ...r,
+        attachments: parsedAttachments,
+        reporter_name: r.reporter?.full_name,
+        reporter_employee_id: r.reporter?.employee_id,
+        reporter_department: r.reporter?.department,
+        reported_user_name: r.reported_user?.full_name,
+        reported_user_role: r.reported_user?.role,
+        reported_user_employee_id: r.reported_user?.employee_id,
+        resolved_by_name: r.resolved_by?.full_name,
+        work_order_code: r.work_order?.work_order_code,
+      };
+    });
+
+    // Managers only oversee issues involving Site Engineers (reports targeting Managers are confidential to Admins)
+    if (filters?.forRole === 'manager') {
+      mapped = mapped.filter((r) => r.reported_user_role === 'site_engineer');
+    }
+
+    return mapped;
+  },
+
+  createIssueReport: async (data: {
+    reporter_id: number;
+    reported_user_id: number;
+    work_order_id?: number | null;
+    category: IssueCategory;
+    severity: IssueSeverity;
+    title: string;
+    description: string;
+    attachments?: Array<{ file_name: string; file_type: string; file_data: string; file_size: number }>;
+  }): Promise<IssueReport> => {
+    const allowedCategories: IssueCategory[] = [
+      'conflicting_instructions',
+      'assignment_error',
+      'coordination_issue',
+      'safety_concern',
+      'communication_gap',
+      'other',
+    ];
+    const allowedSeverities: IssueSeverity[] = ['low', 'medium', 'high', 'critical'];
+
+    const cleanTitle = (data.title || '').trim();
+    const cleanDesc = (data.description || '').trim();
+
+    if (cleanTitle.length < 3) {
+      throw new Error('Please provide a clear summary title (at least 3 characters).');
+    }
+    if (cleanDesc.length < 10) {
+      throw new Error('Please describe the issue or error in detail (at least 10 characters).');
+    }
+    if (!allowedCategories.includes(data.category)) {
+      throw new Error('Invalid issue category selected.');
+    }
+    if (!allowedSeverities.includes(data.severity)) {
+      throw new Error('Invalid severity level selected.');
+    }
+
+    const safeAttachments = Array.isArray(data.attachments)
+      ? data.attachments
+          .slice(0, 4)
+          .filter(
+            (a) =>
+              typeof a?.file_data === 'string' &&
+              /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(a.file_data) &&
+              a.file_data.length <= 6 * 1024 * 1024
+          )
+          .map((a) => ({
+            file_name: String(a.file_name || 'evidence.jpg').slice(0, 120),
+            file_type: String(a.file_type || 'image/jpeg').slice(0, 40),
+            file_data: a.file_data,
+            file_size: Number(a.file_size) || 0,
+          }))
+      : [];
+
+    const { data: targetUser, error: targetErr } = await supabase
+      .from('users')
+      .select('id, full_name, role, employee_id')
+      .eq('id', data.reported_user_id)
+      .single();
+    if (targetErr || !targetUser) {
+      throw new Error('Selected Site Engineer or Manager was not found.');
+    }
+    if (targetUser.role !== 'site_engineer' && targetUser.role !== 'manager') {
+      throw new Error('Issue reports can only target a Site Engineer or Operations Manager.');
+    }
+
+    const { data: reporter } = await supabase
+      .from('users')
+      .select('id, full_name, email, role, employee_id, department')
+      .eq('id', data.reporter_id)
+      .maybeSingle();
+
+    const year = new Date().getFullYear();
+    const { count } = await supabase.from('issue_reports').select('*', { count: 'exact', head: true });
+    const reportCode = `ISS-${year}-${String((count || 0) + 1).padStart(4, '0')}`;
+
+    const insertPayload: Record<string, any> = {
+      report_code: reportCode,
+      reporter_id: data.reporter_id,
+      reported_user_id: data.reported_user_id,
+      work_order_id: data.work_order_id || null,
+      category: data.category,
+      severity: data.severity,
+      title: cleanTitle,
+      description: cleanDesc,
+      status: 'open',
+    };
+    if (safeAttachments.length > 0) {
+      insertPayload.attachments_json = JSON.stringify(safeAttachments);
+    }
+
+    let { data: created, error } = await supabase
+      .from('issue_reports')
+      .insert(insertPayload)
+      .select('*')
+      .single();
+
+    if (error && (error.code === 'PGRST204' || String(error.message || '').includes('attachments_json'))) {
+      if (safeAttachments.length > 0) {
+        throw new Error(
+          'Your Supabase issue_reports table needs the attachments_json column. Please run: ALTER TABLE public.issue_reports ADD COLUMN IF NOT EXISTS attachments_json TEXT;'
+        );
+      }
+      delete insertPayload.attachments_json;
+      const retry = await supabase.from('issue_reports').insert(insertPayload).select('*').single();
+      created = retry.data;
+      error = retry.error;
+    }
+
+    if (error) {
+      if (error.code === 'PGRST205') {
+        throw new Error('Issue reporting table is not initialized yet. Please ask your Admin to run the latest Supabase SQL migration.');
+      }
+      throw error;
+    }
+
+    // Notify Admins (and Managers if reporting a Site Engineer for operational oversight)
+    try {
+      const targetNotifyRoles = targetUser.role === 'site_engineer' ? ['admin', 'manager'] : ['admin'];
+      const { data: reviewers } = await supabase
+        .from('users')
+        .select('id')
+        .in('role', targetNotifyRoles)
+        .eq('status', 'active');
+      if (reviewers && reviewers.length > 0) {
+        await supabase.from('notifications').insert(
+          reviewers.map((u: any) => ({
+            user_id: u.id,
+            title: `Issue Report ${reportCode} (${data.severity.toUpperCase()})`,
+            message: `${reporter?.full_name || 'An employee'} reported a ${data.category.replace(/_/g, ' ')} involving ${targetUser.full_name}: "${cleanTitle}"`,
+            type: data.severity === 'critical' ? 'critical' : 'review',
+            work_order_id: data.work_order_id || null,
+          }))
+        );
+      }
+    } catch {}
+
+    try {
+      await supabase.from('audit_logs').insert({
+        user_id: data.reporter_id,
+        user_email: reporter?.email || 'employee',
+        user_role: reporter?.role || 'employee',
+        action: 'CREATE_ISSUE_REPORT',
+        entity_type: 'issue_reports',
+        entity_id: String(created.id),
+        details_json: JSON.stringify({
+          report_code: reportCode,
+          reported_user_id: targetUser.id,
+          reported_user_role: targetUser.role,
+          category: data.category,
+          severity: data.severity,
+          title: cleanTitle,
+          photo_count: safeAttachments.length,
+        }),
+        ip_address: 'Browser Client',
+      });
+    } catch {}
+
+    return {
+      ...created,
+      attachments: safeAttachments,
+      reporter_name: reporter?.full_name,
+      reporter_employee_id: reporter?.employee_id,
+      reporter_department: reporter?.department,
+      reported_user_name: targetUser.full_name,
+      reported_user_role: targetUser.role,
+      reported_user_employee_id: targetUser.employee_id,
+    };
+  },
+
+  updateIssueReportStatus: async (
+    id: number,
+    status: IssueStatus,
+    resolvedById: number,
+    resolutionNotes?: string
+  ): Promise<IssueReport> => {
+    const allowedStatuses: IssueStatus[] = ['open', 'under_review', 'resolved', 'dismissed'];
+    if (!allowedStatuses.includes(status)) {
+      throw new Error('Invalid issue report status.');
+    }
+
+    const isClosedState = status === 'resolved' || status === 'dismissed';
+    const { data: updated, error } = await supabase
+      .from('issue_reports')
+      .update({
+        status,
+        resolution_notes: resolutionNotes !== undefined ? resolutionNotes.trim() : undefined,
+        resolved_by_id: isClosedState ? resolvedById : null,
+        resolved_at: isClosedState ? new Date().toISOString() : null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+
+    try {
+      const { data: actor } = await supabase.from('users').select('full_name, email, role').eq('id', resolvedById).maybeSingle();
+      await supabase.from('notifications').insert({
+        user_id: updated.reporter_id,
+        title: `Issue Report ${updated.report_code} Updated`,
+        message: `Your issue report "${updated.title}" is now marked ${status.replace(/_/g, ' ').toUpperCase()}.${resolutionNotes ? ` Note: ${resolutionNotes.trim()}` : ''}`,
+        type: 'review',
+        work_order_id: updated.work_order_id || null,
+      });
+
+      await supabase.from('audit_logs').insert({
+        user_id: resolvedById,
+        user_email: actor?.email || 'admin',
+        user_role: actor?.role || 'admin',
+        action: 'UPDATE_ISSUE_REPORT',
+        entity_type: 'issue_reports',
+        entity_id: String(id),
+        details_json: JSON.stringify({
+          report_code: updated.report_code,
+          new_status: status,
+          resolution_notes: resolutionNotes || '',
+        }),
+        ip_address: 'Browser Client',
+      });
+    } catch {}
+
+    return updated as IssueReport;
+  },
+
+  deleteIssueReport: async (id: number): Promise<void> => {
+    const { data: existing } = await supabase.from('issue_reports').select('report_code').eq('id', id).maybeSingle();
+    const { error } = await supabase.from('issue_reports').delete().eq('id', id);
+    if (error && error.code !== 'PGRST205') throw error;
+
+    try {
+      await supabase.from('audit_logs').insert({
+        user_id: null,
+        user_email: 'admin',
+        user_role: 'admin',
+        action: 'DELETE_ISSUE_REPORT',
+        entity_type: 'issue_reports',
+        entity_id: String(id),
+        details_json: JSON.stringify({ report_code: existing?.report_code || id }),
+      });
+    } catch {}
+  },
+
   resetSystemClean: async (): Promise<{ success: boolean; message: string }> => {
     const tablesToClear = [
+      'issue_reports',
+      'work_order_collaborators',
       'approvals',
       'attachments',
       'checklist_results',

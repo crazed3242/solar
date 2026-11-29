@@ -14,11 +14,14 @@ import {
   RefreshCw,
   LayoutList,
   Kanban,
-  Trash2
+  Trash2,
+  Users,
+  UserPlus,
+  UserMinus
 } from 'lucide-react';
-import { WorkOrder, User as UserType, Equipment, isEmployeeRole } from '../types';
+import { WorkOrder, isEmployeeRole, isSiteEngineerRole, isDispatcherRole } from '../types';
 import { api } from '../services/api';
-import { formatPHTDate, formatCurrency, getStatusBadge, getPriorityBadge } from '../utils/formatters';
+import { formatPHTDate, getStatusBadge, getPriorityBadge } from '../utils/formatters';
 import { useAuth } from '../context/AuthContext';
 
 interface WorkOrdersViewProps {
@@ -35,6 +38,8 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
   const { currentUser } = useAuth();
   const isAdmin = currentUser?.role === 'admin';
   const isManager = currentUser?.role === 'manager';
+  const isSiteEngineer = isSiteEngineerRole(currentUser?.role);
+  const canDispatch = isDispatcherRole(currentUser?.role);
   const isEmployee = isEmployeeRole(currentUser?.role);
 
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
@@ -83,6 +88,32 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
     }
   };
 
+  const handleJoinCrew = async (e: React.MouseEvent, wo: WorkOrder) => {
+    e.stopPropagation();
+    if (!currentUser) return;
+    setFeedback(null);
+    try {
+      await api.addWorkOrderCollaborator(wo.id, currentUser.id, currentUser.id, 'Joined active repair crew');
+      setFeedback({ type: 'success', message: `You joined the repair crew on ${wo.work_order_code}.` });
+      await fetchWorkOrders();
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err.message || 'Failed to join repair crew' });
+    }
+  };
+
+  const handleLeaveCrew = async (e: React.MouseEvent, wo: WorkOrder) => {
+    e.stopPropagation();
+    if (!currentUser) return;
+    setFeedback(null);
+    try {
+      await api.removeWorkOrderCollaborator(wo.id, currentUser.id, currentUser.id);
+      setFeedback({ type: 'success', message: `You left the repair crew on ${wo.work_order_code}.` });
+      await fetchWorkOrders();
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err.message || 'Failed to leave repair crew' });
+    }
+  };
+
   const kanbanColumns = [
     { id: 'open', label: 'Open', color: 'border-slate-500' },
     { id: 'assigned', label: 'Assigned', color: 'border-blue-500' },
@@ -96,11 +127,31 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
       {/* Top Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-100 tracking-tight">
-            Maintenance Work Orders
-          </h2>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-xl font-bold text-slate-100 tracking-tight">
+              {isSiteEngineer
+                ? 'Work Orders & Task Dispatch'
+                : isManager
+                  ? 'Live Work Monitor & Oversight'
+                  : 'Maintenance Work Orders & Crews'}
+            </h2>
+            {isSiteEngineer && (
+              <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 font-bold">
+                Site Engineer Dispatch
+              </span>
+            )}
+            {isManager && (
+              <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">
+                Manager Oversight
+              </span>
+            )}
+          </div>
           <p className="text-xs text-slate-400 mt-1">
-            Corrective repairs, scheduled preventive inspections, technician assignments, and review lifecycle.
+            {isSiteEngineer
+              ? 'Create, prioritize, and dispatch corrective & preventive work orders to solar field crews.'
+              : isManager
+                ? 'Observe live worker assignments, repair crew collaboration, progress status, and maintenance reviews.'
+                : 'Accept open plant requests, collaborate with fellow workers in group repairs, and track job progress.'}
           </p>
         </div>
 
@@ -131,12 +182,16 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
             <RefreshCw className="w-4 h-4" />
           </button>
 
-          {isManager && (
+          {canDispatch && (
             <button
               onClick={onCreateWorkOrder}
-              className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md transition-all"
+              className={`px-3.5 py-2 rounded-lg font-bold text-xs flex items-center gap-1.5 shadow-md transition-all cursor-pointer ${
+                isSiteEngineer
+                  ? 'bg-indigo-500 hover:bg-indigo-400 text-white'
+                  : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30'
+              }`}
             >
-              <Plus className="w-4 h-4" /> Create & Assign Work Order
+              <Plus className="w-4 h-4" /> {isSiteEngineer ? 'Create & Dispatch Work Order' : 'Create Work Order'}
             </button>
           )}
         </div>
@@ -277,7 +332,14 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
 
                     <td className="p-3.5 font-mono">
                       {wo.technician_name ? (
-                        <span className="text-slate-200 font-medium">{wo.technician_name}</span>
+                        <div className="space-y-0.5">
+                          <span className="text-slate-200 font-medium block">{wo.technician_name}</span>
+                          {wo.collaborators && wo.collaborators.length > 0 && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-semibold">
+                              <Users className="w-3 h-3" /> +{wo.collaborators.length} crew
+                            </span>
+                          )}
+                        </div>
                       ) : (
                         <span className="text-slate-500 italic">Unassigned</span>
                       )}
@@ -303,9 +365,32 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                                 api.acceptWorkOrder(wo.id, currentUser.id).then(() => fetchWorkOrders());
                               }
                             }}
-                            className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-xs transition-colors"
+                            className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-xs transition-colors cursor-pointer"
                           >
-                            ⚡ Accept
+                            Accept
+                          </button>
+                        ) : isEmployee &&
+                          currentUser &&
+                          wo.assigned_technician_id &&
+                          wo.assigned_technician_id !== currentUser.id &&
+                          !(wo.collaborators || []).some((c) => c.technician_id === currentUser.id) &&
+                          ['assigned', 'acknowledged', 'in_progress', 'on_hold'].includes(wo.status) ? (
+                          <button
+                            onClick={(e) => handleJoinCrew(e, wo)}
+                            className="px-2.5 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                          >
+                            <UserPlus className="w-3 h-3" /> Join Crew
+                          </button>
+                        ) : isEmployee &&
+                          currentUser &&
+                          wo.assigned_technician_id !== currentUser.id &&
+                          (wo.collaborators || []).some((c) => c.technician_id === currentUser.id) &&
+                          ['assigned', 'acknowledged', 'in_progress', 'on_hold'].includes(wo.status) ? (
+                          <button
+                            onClick={(e) => handleLeaveCrew(e, wo)}
+                            className="px-2.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                          >
+                            <UserMinus className="w-3 h-3" /> Leave Crew
                           </button>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-xs text-amber-400 group-hover:text-amber-300">
@@ -395,7 +480,12 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                       <p className="text-slate-400 text-[11px] line-clamp-2">{wo.problem_description}</p>
 
                       <div className="flex items-center justify-between text-[10px] font-mono pt-1 border-t border-slate-800 text-slate-400">
-                        <span>{wo.technician_name ? wo.technician_name.split(' ')[0] : 'Unassigned'}</span>
+                        <span className="flex items-center gap-1">
+                          {wo.technician_name ? wo.technician_name.split(' ')[0] : 'Unassigned'}
+                          {wo.collaborators && wo.collaborators.length > 0 && (
+                            <span className="text-cyan-400 font-bold">+{wo.collaborators.length}</span>
+                          )}
+                        </span>
                         <span>{formatPHTDate(wo.due_date)}</span>
                       </div>
                     </div>

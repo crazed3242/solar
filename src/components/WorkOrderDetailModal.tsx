@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Clock,
   MapPin,
-  User,
+  User as UserIcon,
+  Users,
+  UserPlus,
+  UserX,
   Wrench,
   AlertCircle,
   CheckCircle2,
@@ -21,27 +24,117 @@ import {
   Trash2,
   UserMinus
 } from 'lucide-react';
-import { WorkOrder } from '../types';
+import {
+  WorkOrder,
+  User,
+  isAdminRole,
+  isManagerRole,
+  isSiteEngineerRole,
+  isEmployeeRole,
+  getRoleLabel,
+} from '../types';
 import { formatPHTDateTime, formatPHTDate, formatCurrency, getStatusBadge, getPriorityBadge } from '../utils/formatters';
 import { useAuth } from '../context/AuthContext';
+import { api } from '../services/api';
 
 interface WorkOrderDetailModalProps {
   workOrder: WorkOrder;
   onClose: () => void;
   onAction?: (action: string, wo: WorkOrder) => void;
+  onRefreshWorkOrder?: (woId: number) => void;
 }
 
 export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
   workOrder,
   onClose,
   onAction,
+  onRefreshWorkOrder,
 }) => {
   const { currentUser } = useAuth();
-  const isAdmin = currentUser?.role === 'admin';
-  const isManager = currentUser?.role === 'manager';
+  const isAdmin = isAdminRole(currentUser?.role);
+  const isManager = isManagerRole(currentUser?.role);
+  const isSiteEngineer = isSiteEngineerRole(currentUser?.role);
+  const isEmployee = isEmployeeRole(currentUser?.role);
+
   const isAssignedTech = currentUser?.id === workOrder.assigned_technician_id;
+  const collaborators = workOrder.collaborators || [];
+  const isCollaborator = collaborators.some((c) => c.technician_id === currentUser?.id);
+  const isCrewMember = isEmployee && (isAssignedTech || isCollaborator);
+  const isEditableCrew = Boolean(
+    workOrder.assigned_technician_id && !['approved', 'closed', 'cancelled'].includes(workOrder.status)
+  );
+  const canPullInWorkers = isEditableCrew && (isCrewMember || isSiteEngineer || isManager || isAdmin);
+  const canSelfJoinCrew = isEditableCrew && isEmployee && !isAssignedTech && !isCollaborator;
+  const canSelfLeaveCrew = isEditableCrew && isEmployee && isCollaborator && !isAssignedTech;
+
   const [previewImage, setPreviewImage] = useState<{ src: string; name: string; category: string } | null>(null);
   const [confirmAdminAction, setConfirmAdminAction] = useState<'unassign' | 'delete' | null>(null);
+  const [availableWorkers, setAvailableWorkers] = useState<User[]>([]);
+  const [selectedTeammateId, setSelectedTeammateId] = useState<string>('');
+  const [crewBusy, setCrewBusy] = useState(false);
+  const [crewFeedback, setCrewFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  useEffect(() => {
+    if (!canPullInWorkers) return;
+    api.getUsers()
+      .then((users) => {
+        const activeEmps = users.filter((u) => u.status === 'active' && isEmployeeRole(u.role));
+        setAvailableWorkers(activeEmps);
+      })
+      .catch(() => {});
+  }, [canPullInWorkers, workOrder.id]);
+
+  const eligibleTeammates = availableWorkers.filter(
+    (w) =>
+      w.id !== workOrder.assigned_technician_id &&
+      !collaborators.some((c) => c.technician_id === w.id)
+  );
+
+  const handleAddTeammate = async (teammateId: number) => {
+    if (!currentUser) return;
+    setCrewBusy(true);
+    setCrewFeedback(null);
+    try {
+      await api.addWorkOrderCollaborator(workOrder.id, teammateId, currentUser.id);
+      setSelectedTeammateId('');
+      setCrewFeedback({
+        type: 'success',
+        message: teammateId === currentUser.id
+          ? 'You joined this repair crew. The assignment is now synced to your dashboard.'
+          : 'Fellow worker added to the repair crew and notified.',
+      });
+      if (onRefreshWorkOrder) {
+        onRefreshWorkOrder(workOrder.id);
+      }
+    } catch (err: any) {
+      setCrewFeedback({ type: 'error', message: err.message || 'Failed to add teammate' });
+    } finally {
+      setCrewBusy(false);
+    }
+  };
+
+  const handleRemoveCollaborator = async (technicianId: number) => {
+    if (!currentUser) return;
+    setCrewBusy(true);
+    setCrewFeedback(null);
+    try {
+      await api.removeWorkOrderCollaborator(workOrder.id, technicianId, currentUser.id);
+      setCrewFeedback({
+        type: 'success',
+        message:
+          technicianId === currentUser.id
+            ? 'You left this repair crew. The assignment has been removed from your active queue.'
+            : 'Worker removed from the repair crew.',
+      });
+      if (onRefreshWorkOrder) {
+        onRefreshWorkOrder(workOrder.id);
+      }
+    } catch (err: any) {
+      setCrewFeedback({ type: 'error', message: err.message || 'Failed to remove teammate' });
+    } finally {
+      setCrewBusy(false);
+    }
+  };
 
   const statusBadge = getStatusBadge(workOrder.status);
   const priorityBadge = getPriorityBadge(workOrder.priority);
@@ -58,7 +151,7 @@ export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
               <Wrench className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-mono text-base sm:text-lg font-bold text-amber-400">
                   {workOrder.work_order_code}
                 </span>
@@ -73,13 +166,19 @@ export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
                 Asset: <span className="text-slate-200 font-semibold">{workOrder.equipment_name}</span> ({workOrder.asset_id})
+                {workOrder.created_by_name && (
+                  <span className="ml-2 text-slate-500">
+                    • Dispatched by <span className="text-slate-300">{workOrder.created_by_name}</span>
+                    {workOrder.created_by_role ? ` (${getRoleLabel(workOrder.created_by_role)})` : ''}
+                  </span>
+                )}
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -101,7 +200,7 @@ export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
               <span className="text-slate-200 block truncate mt-0.5">{workOrder.plant_section}</span>
             </div>
             <div>
-              <span className="text-[10px] text-slate-400 block uppercase">Assigned Technician</span>
+              <span className="text-[10px] text-slate-400 block uppercase">Lead Worker</span>
               <span className="text-slate-200 block truncate mt-0.5">
                 {workOrder.technician_name || 'Unassigned'}
               </span>
@@ -109,6 +208,154 @@ export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
             <div>
               <span className="text-[10px] text-slate-400 block uppercase">Due Date (PHT)</span>
               <span className="text-slate-200 block mt-0.5">{formatPHTDate(workOrder.due_date)}</span>
+            </div>
+          </div>
+
+          {/* Repair Crew & Group Collaboration Panel */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                <Users className="w-4 h-4 text-cyan-400" /> Repair Crew & Group Collaboration
+                {workOrder.assigned_technician_id && (
+                  <span className="ml-1 px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-mono text-[10px]">
+                    {1 + collaborators.length} {1 + collaborators.length === 1 ? 'Worker' : 'Workers'}
+                  </span>
+                )}
+              </h4>
+
+              {canSelfJoinCrew && (
+                <button
+                  type="button"
+                  disabled={crewBusy}
+                  onClick={() => currentUser && handleAddTeammate(currentUser.id)}
+                  className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  {crewBusy ? 'Joining...' : 'Join This Repair Crew'}
+                </button>
+              )}
+
+              {canSelfLeaveCrew && (
+                <button
+                  type="button"
+                  disabled={crewBusy}
+                  onClick={() => currentUser && handleRemoveCollaborator(currentUser.id)}
+                  className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <UserMinus className="w-3.5 h-3.5" />
+                  {crewBusy ? 'Leaving...' : 'Leave Repair Crew'}
+                </button>
+              )}
+            </div>
+
+            {crewFeedback && (
+              <div className={`p-2.5 rounded-lg border text-xs flex items-center justify-between ${
+                crewFeedback.type === 'success'
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+              }`}>
+                <span>{crewFeedback.message}</span>
+                <button
+                  type="button"
+                  onClick={() => setCrewFeedback(null)}
+                  className="text-[10px] font-mono opacity-80 hover:opacity-100 cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            <div className="p-3.5 rounded-xl bg-slate-800/40 border border-slate-800 space-y-3">
+              {!workOrder.assigned_technician_id ? (
+                <p className="text-slate-400 text-xs">
+                  No lead worker assigned yet. Once a worker accepts this assignment or a Site Engineer dispatches it, teammates can be pulled in for group repair.
+                </p>
+              ) : (
+                <>
+                  <div className="flex flex-wrap gap-2">
+                    {/* Lead Technician Chip */}
+                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30">
+                      <UserIcon className="w-3.5 h-3.5 text-amber-400" />
+                      <div>
+                        <span className="font-semibold text-slate-100">{workOrder.technician_name}</span>
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono text-[9px] uppercase font-bold">
+                          Lead
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Collaborator Chips */}
+                    {collaborators.map((collab) => {
+                      const canRemove =
+                        isEditableCrew &&
+                        (isAssignedTech || isSiteEngineer || isManager || isAdmin || collab.technician_id === currentUser?.id);
+                      return (
+                        <div
+                          key={collab.id || collab.technician_id}
+                          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30"
+                        >
+                          <Users className="w-3.5 h-3.5 text-cyan-400" />
+                          <div>
+                            <span className="font-semibold text-slate-100">
+                              {collab.technician_name || `Worker #${collab.technician_id}`}
+                            </span>
+                            {collab.technician_employee_id && (
+                              <span className="ml-1 text-[10px] font-mono text-slate-400">
+                                ({collab.technician_employee_id})
+                              </span>
+                            )}
+                            <span className="ml-1.5 px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-mono text-[9px] uppercase font-bold">
+                              Crew
+                            </span>
+                          </div>
+                          {canRemove && (
+                            <button
+                              type="button"
+                              disabled={crewBusy}
+                              onClick={() => handleRemoveCollaborator(collab.technician_id)}
+                              title={collab.technician_id === currentUser?.id ? 'Leave crew' : 'Remove teammate'}
+                              className="p-0.5 rounded text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                            >
+                              <UserX className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Pull In Fellow Worker Control */}
+                  {canPullInWorkers && (
+                    <div className="pt-2.5 border-t border-slate-700/60 flex flex-col sm:flex-row sm:items-center gap-2">
+                      <select
+                        value={selectedTeammateId}
+                        onChange={(e) => setSelectedTeammateId(e.target.value)}
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-xs focus:outline-none focus:border-cyan-500"
+                      >
+                        <option value="">
+                          {eligibleTeammates.length === 0
+                            ? 'All active field workers are already on this crew'
+                            : '-- Pull in a fellow worker to collaborate on this repair --'}
+                        </option>
+                        {eligibleTeammates.map((worker) => (
+                          <option key={worker.id} value={worker.id}>
+                            {worker.full_name} ({worker.employee_id}) — {worker.department}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!selectedTeammateId || crewBusy}
+                        onClick={() => selectedTeammateId && handleAddTeammate(Number(selectedTeammateId))}
+                        className="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-white font-bold text-xs flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        {crewBusy ? 'Adding...' : 'Pull In Worker'}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           </div>
 
@@ -296,82 +543,98 @@ export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
             Status: <span className={`font-bold ${statusBadge.text}`}>{statusBadge.label}</span>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Technician Actions */}
-            {!isAdmin && (
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Employee / Technician Crew Actions */}
+            {isEmployee && (
               <>
                 {(workOrder.status === 'open' || !workOrder.assigned_technician_id) && (
                   <button
                     onClick={() => onAction && onAction('accept', workOrder)}
-                    className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-md flex items-center gap-1.5 transition-all"
+                    className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-md flex items-center gap-1.5 transition-all cursor-pointer"
                   >
-                    ⚡ Accept & Claim This Repair Job
+                    Accept & Claim This Repair Job
                   </button>
                 )}
 
-                {workOrder.status === 'assigned' && isAssignedTech && (
+                {workOrder.status === 'assigned' && isCrewMember && (
                   <button
                     onClick={() => onAction && onAction('acknowledge', workOrder)}
-                    className="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-medium text-xs shadow-xs"
+                    className="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-medium text-xs shadow-xs cursor-pointer"
                   >
                     Acknowledge Assignment
                   </button>
                 )}
 
-                {['acknowledged', 'on_hold'].includes(workOrder.status) && isAssignedTech && (
+                {['acknowledged', 'on_hold'].includes(workOrder.status) && isCrewMember && (
                   <button
                     onClick={() => onAction && onAction('start', workOrder)}
-                    className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium text-xs shadow-xs"
+                    className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium text-xs shadow-xs cursor-pointer"
                   >
                     Start Maintenance Work
                   </button>
                 )}
 
-                {workOrder.status === 'in_progress' && isAssignedTech && (
+                {workOrder.status === 'in_progress' && isCrewMember && (
                   <>
                     <button
                       onClick={() => onAction && onAction('hold', workOrder)}
-                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs border border-slate-700"
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs border border-slate-700 cursor-pointer"
                     >
                       Put On Hold
                     </button>
                     <button
                       onClick={() => onAction && onAction('submit_report', workOrder)}
-                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs"
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs cursor-pointer"
                     >
-                      Complete & Send Report to Admin →
+                      Complete & Send Report →
                     </button>
                   </>
                 )}
 
-                {workOrder.status === 'revision_required' && isAssignedTech && (
+                {workOrder.status === 'revision_required' && isCrewMember && (
                   <button
                     onClick={() => onAction && onAction('submit_report', workOrder)}
-                    className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-xs"
+                    className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-xs cursor-pointer"
                   >
                     Revise & Resubmit Report
+                  </button>
+                )}
+
+                {canSelfLeaveCrew && (
+                  <button
+                    type="button"
+                    disabled={crewBusy}
+                    onClick={() => currentUser && handleRemoveCollaborator(currentUser.id)}
+                    className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <UserMinus className="w-3.5 h-3.5" />
+                    {crewBusy ? 'Leaving...' : 'Leave Crew'}
                   </button>
                 )}
               </>
             )}
 
-            {/* Manager Assignment Action (Manager Only) */}
-            {isManager && workOrder.status === 'open' && (
+            {/* Site Engineer & Manager Dispatch Action */}
+            {(isSiteEngineer || isManager) && workOrder.status === 'open' && (
               <button
                 onClick={() => onAction && onAction('assign', workOrder)}
-                className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs"
+                className={`px-3.5 py-1.5 rounded-lg text-white font-semibold text-xs cursor-pointer ${
+                  isSiteEngineer
+                    ? 'bg-indigo-600 hover:bg-indigo-500'
+                    : 'bg-blue-600 hover:bg-blue-500'
+                }`}
               >
-                Assign Employee
+                Assign Lead Employee
               </button>
             )}
 
-            {/* Manager / Admin Review & Close Actions */}
+            {/* Manager / Admin Oversight Review & Close Actions */}
             {(isManager || isAdmin) && (
               <>
                 {workOrder.status === 'completed_pending_review' && (
                   <button
                     onClick={() => onAction && onAction('review', workOrder)}
-                    className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md"
+                    className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-md cursor-pointer"
                   >
                     Review & Approve Report
                   </button>
@@ -380,7 +643,7 @@ export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
                 {workOrder.status === 'approved' && (
                   <button
                     onClick={() => onAction && onAction('close', workOrder)}
-                    className="px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-medium text-xs"
+                    className="px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-medium text-xs cursor-pointer"
                   >
                     Close Work Order
                   </button>
