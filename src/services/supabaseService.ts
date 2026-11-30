@@ -2505,8 +2505,7 @@ export const supabaseService = {
       if (error && error.code !== 'PGRST205') throw error;
     }
 
-    await supabase.from('users').delete().neq('role', 'admin');
-
+    // Reset equipment maintenance counters while keeping all registered equipment, user accounts, and inventory intact
     await supabase
       .from('equipment')
       .update({
@@ -2517,21 +2516,9 @@ export const supabaseService = {
       })
       .gte('id', 0);
 
-    const baselineStock: Record<string, number> = {
-      'PRT-FUS-1500': 75,
-      'PRT-SPD-002': 18,
-      'PRT-FAN-INV': 6,
-      'PRT-IGBT-MOD': 3,
-      'PRT-MC4-PAIR': 120,
-      'PRT-TRK-BRG': 12,
-      'PRT-TX-OIL': 8,
-      'PRT-PASTE-TH': 14,
+    return {
+      success: true,
+      message: 'Cleared all work orders, assignments, reports, notifications, and logs. All user accounts and inventories were kept.',
     };
-
-    for (const [partCode, qty] of Object.entries(baselineStock)) {
-      await supabase.from('parts_inventory').update({ quantity_on_hand: qty }).eq('part_code', partCode);
-    }
-
-    return { success: true, message: 'System cleanly reset to factory baseline on Supabase.' };
   },
 };

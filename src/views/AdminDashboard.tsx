@@ -54,6 +54,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [resetting, setResetting] = useState<boolean>(false);
   const [confirmReset, setConfirmReset] = useState<boolean>(false);
   const [resetError, setResetError] = useState<string | null>(null);
+  const [resetSuccess, setResetSuccess] = useState<string | null>(null);
 
   const loadDashboard = async () => {
     try {
@@ -101,13 +102,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleResetSystem = async () => {
     setResetError(null);
+    setResetSuccess(null);
     setResetting(true);
     try {
-      await api.resetSystemClean();
+      const res = await api.resetSystemClean();
       setConfirmReset(false);
+      setResetSuccess(
+        res?.message ||
+          'Cleared all work orders, assignments, reports, and logs. All user accounts and inventories were kept.'
+      );
       await loadDashboard();
     } catch (err: any) {
-      setResetError(err.message || 'Failed to reset system');
+      setResetError(err.message || 'Failed to clear operational data');
     } finally {
       setResetting(false);
     }
@@ -182,13 +188,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
               {confirmReset ? (
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-950/70 border border-rose-500/40 text-xs">
-                  <span className="text-rose-200 font-mono text-[11px]">Wipe all non-admin data?</span>
+                  <span className="text-rose-200 font-mono text-[11px]">Clear works & logs? (Keeps accounts & inventory)</span>
                   <button
                     onClick={handleResetSystem}
                     disabled={resetting}
                     className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-[11px] cursor-pointer"
                   >
-                    {resetting ? 'Resetting...' : 'Confirm'}
+                    {resetting ? 'Clearing...' : 'Confirm'}
                   </button>
                   <button
                     onClick={() => setConfirmReset(false)}
@@ -202,10 +208,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onClick={() => setConfirmReset(true)}
                   disabled={resetting}
                   className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-700/50 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-                  title="Wipe operational data and start over clean"
+                  title="Clear all work orders, assignments, reports, and logs while keeping all accounts and inventory"
                 >
                   <RotateCcw className={`w-3.5 h-3.5 ${resetting ? 'animate-spin text-rose-400' : 'text-slate-400'}`} />
-                  Reset to Clean Slate
+                  Clear Work Data
                 </button>
               )}
             </>
@@ -246,6 +252,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           )}
         </div>
       </div>
+
+      {resetSuccess && (
+        <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs flex items-center justify-between">
+          <span>{resetSuccess}</span>
+          <button onClick={() => setResetSuccess(null)} className="font-mono text-[11px] cursor-pointer">
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {resetError && (
         <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs flex items-center justify-between">

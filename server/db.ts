@@ -133,7 +133,7 @@ export async function ensureAdminAccount() {
   }
 }
 
-// Reset entire database to a clean start-over slate
+// Clear all operational data (work orders, assignments, reports, logs) while keeping accounts and inventories intact
 export async function resetAllDataToCleanSlate() {
   const client = await pool.connect();
   try {
@@ -153,32 +153,16 @@ export async function resetAllDataToCleanSlate() {
       DELETE FROM work_order_status_history;
       DELETE FROM work_orders;
       DELETE FROM audit_logs;
-      DELETE FROM users WHERE employee_id != 'admin';
 
-      -- Reset equipment assets to brand-new operational factory baseline
-      UPDATE equipment 
+      -- Reset equipment status & failure count while preserving accounts and spare parts inventories
+      UPDATE equipment
       SET operational_status = 'operational',
           failure_count = 0,
           last_maintenance_date = NULL,
           next_pm_date = NULL,
           updated_at = CURRENT_TIMESTAMP;
 
-      -- Reset inventory stocks to initial warehouse quantities
-      UPDATE parts_inventory
-      SET quantity_on_hand = CASE 
-        WHEN part_code = 'PRT-FUS-1500' THEN 75
-        WHEN part_code = 'PRT-SPD-002' THEN 18
-        WHEN part_code = 'PRT-FAN-INV' THEN 6
-        WHEN part_code = 'PRT-IGBT-MOD' THEN 3
-        WHEN part_code = 'PRT-MC4-PAIR' THEN 120
-        WHEN part_code = 'PRT-TRK-BRG' THEN 12
-        WHEN part_code = 'PRT-TX-OIL' THEN 8
-        WHEN part_code = 'PRT-PASTE-TH' THEN 14
-        ELSE quantity_on_hand
-      END,
-      updated_at = CURRENT_TIMESTAMP;
-
-      -- Reset auto-increment sequences so IDs start cleanly at 1
+      -- Reset operational auto-increment sequences so IDs start cleanly at 1
       SELECT setval('work_orders_id_seq', 1, false);
       SELECT setval('technician_assignments_id_seq', 1, false);
       SELECT setval('maintenance_reports_id_seq', 1, false);
@@ -199,8 +183,6 @@ export async function resetAllDataToCleanSlate() {
   } finally {
     client.release();
   }
-
-  await ensureAdminAccount();
 }
 
 // Seed baseline data for Kirahon Solar Power Plant (Zero work orders, zero reports)
