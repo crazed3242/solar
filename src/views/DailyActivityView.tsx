@@ -177,13 +177,17 @@ export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWo
           </button>
           <button
             onClick={handleExportPDF}
-            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition-colors"
+            disabled={loading || activities.length === 0}
+            title={activities.length === 0 ? 'No activity records to export' : 'Export activity log to PDF'}
+            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <FileDown className="w-3.5 h-3.5 text-rose-400" /> Export PDF
           </button>
           <button
             onClick={handleExportExcel}
-            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition-colors"
+            disabled={loading || activities.length === 0}
+            title={activities.length === 0 ? 'No activity records to export' : 'Export activity log to Excel'}
+            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <FileDown className="w-3.5 h-3.5 text-emerald-400" /> Export Excel
           </button>

@@ -44,8 +44,7 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
   const [search, setSearch] = useState('');
 
   // Add Equipment Modal
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [newAsset, setNewAsset] = useState({
+  const defaultAssetForm = {
     asset_id: '',
     name: '',
     category: 'Central Inverter' as EquipmentCategory,
@@ -56,7 +55,11 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
     plant_section: 'Block A Array',
     location_description: '',
     rated_capacity: '',
-  });
+  };
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [newAsset, setNewAsset] = useState(defaultAssetForm);
 
   const fetchEquipment = async () => {
     setLoading(true);
@@ -80,14 +83,19 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
 
   const handleCreateAsset = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCreateError(null);
     setFeedback(null);
+    setCreating(true);
     try {
       await api.createEquipment(newAsset);
       setShowAddModal(false);
       setFeedback({ type: 'success', message: `Registered asset ${newAsset.asset_id} (${newAsset.name}).` });
+      setNewAsset(defaultAssetForm);
       fetchEquipment();
     } catch (err: any) {
-      setFeedback({ type: 'error', message: err.message || 'Failed to create asset' });
+      setCreateError(err.message || 'Failed to create asset');
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -134,8 +142,11 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
 
           {canManageEquipment && (
             <button
-              onClick={() => setShowAddModal(true)}
-              className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md transition-all"
+              onClick={() => {
+                setCreateError(null);
+                setShowAddModal(true);
+              }}
+              className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Register New Asset
             </button>
@@ -268,6 +279,19 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
                     <History className="w-3.5 h-3.5 text-purple-400" /> Full Repair History
                   </span>
                   <div className="flex items-center gap-2">
+                    {canManageEquipment && onCreateWorkOrderForAsset && eq.operational_status !== 'decommissioned' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onCreateWorkOrderForAsset(eq.id);
+                        }}
+                        title="Create Work Order for this equipment"
+                        className="px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-semibold text-[10px] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <Wrench className="w-3 h-3" /> + Work Order
+                      </button>
+                    )}
                     {isAdminOnly && (
                       confirmDeleteId === eq.id ? (
                         <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
@@ -316,6 +340,11 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs">
           <div className="w-full max-w-xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 text-xs text-slate-100 space-y-4">
             <h3 className="font-bold text-base">Register Solar Power Plant Asset</h3>
+            {createError && (
+              <div className="p-2.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs">
+                {createError}
+              </div>
+            )}
             <form onSubmit={handleCreateAsset} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -386,16 +415,21 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
               <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-3 py-1.5 bg-slate-800 rounded text-slate-300"
+                  disabled={creating}
+                  onClick={() => {
+                    setShowAddModal(false);
+                    setCreateError(null);
+                  }}
+                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded text-slate-300 disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded"
+                  disabled={creating}
+                  className="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold rounded cursor-pointer"
                 >
-                  Save Asset
+                  {creating ? 'Saving...' : 'Save Asset'}
                 </button>
               </div>
             </form>

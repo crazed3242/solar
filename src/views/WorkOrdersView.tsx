@@ -46,6 +46,7 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'table' | 'kanban'>('table');
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [acceptingId, setAcceptingId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Filters
@@ -111,6 +112,22 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
       await fetchWorkOrders();
     } catch (err: any) {
       setFeedback({ type: 'error', message: err.message || 'Failed to leave repair crew' });
+    }
+  };
+
+  const handleAcceptWorkOrder = async (e: React.MouseEvent, wo: WorkOrder) => {
+    e.stopPropagation();
+    if (!currentUser) return;
+    setFeedback(null);
+    setAcceptingId(wo.id);
+    try {
+      await api.acceptWorkOrder(wo.id, currentUser.id);
+      setFeedback({ type: 'success', message: `Accepted repair job ${wo.work_order_code}.` });
+      await fetchWorkOrders();
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err?.message || 'Failed to accept work order' });
+    } finally {
+      setAcceptingId(null);
     }
   };
 
@@ -270,8 +287,33 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
           Loading work orders...
         </div>
       ) : workOrders.length === 0 ? (
-        <div className="p-16 rounded-2xl bg-slate-850 border border-dashed border-slate-800 text-center text-slate-500 text-xs">
-          No work orders in the system yet. Start fresh by clicking <strong className="text-amber-400 font-semibold">+ Log Maintenance Work</strong> to create your first repair request!
+        <div className="p-16 rounded-2xl bg-slate-850 border border-dashed border-slate-800 text-center text-slate-400 text-xs space-y-3">
+          {statusFilter !== 'all' || typeFilter !== 'all' || search.trim() !== '' ? (
+            <>
+              <p>No work orders match your current search or filter selection.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusFilter('all');
+                  setTypeFilter('all');
+                  setSearch('');
+                }}
+                className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 font-semibold text-xs cursor-pointer"
+              >
+                Clear Filters
+              </button>
+            </>
+          ) : canDispatch ? (
+            <p>
+              No work orders in the system yet. Click{' '}
+              <strong className="text-amber-400 font-semibold">
+                {isSiteEngineer ? '+ Create & Dispatch Work Order' : '+ Create Work Order'}
+              </strong>{' '}
+              above to log your first maintenance job.
+            </p>
+          ) : (
+            <p>No maintenance work orders have been dispatched yet.</p>
+          )}
         </div>
       ) : viewMode === 'table' ? (
         <div className="overflow-x-auto rounded-2xl bg-slate-850 border border-slate-800 shadow-sm">
@@ -357,17 +399,15 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
 
                     <td className="p-3.5 text-right font-mono">
                       <div className="inline-flex items-center justify-end gap-2">
-                        {isEmployee && (!wo.assigned_technician_id || wo.status === 'open') ? (
+                        {isEmployee &&
+                        !['approved', 'closed', 'cancelled'].includes(wo.status) &&
+                        (!wo.assigned_technician_id || wo.status === 'open') ? (
                           <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (currentUser) {
-                                api.acceptWorkOrder(wo.id, currentUser.id).then(() => fetchWorkOrders());
-                              }
-                            }}
-                            className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-xs transition-colors cursor-pointer"
+                            disabled={acceptingId === wo.id}
+                            onClick={(e) => handleAcceptWorkOrder(e, wo)}
+                            className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-[11px] shadow-xs transition-colors cursor-pointer"
                           >
-                            Accept
+                            {acceptingId === wo.id ? 'Accepting...' : 'Accept'}
                           </button>
                         ) : isEmployee &&
                           currentUser &&

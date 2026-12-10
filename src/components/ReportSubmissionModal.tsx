@@ -9,10 +9,9 @@ import {
   CheckCircle2,
   AlertTriangle,
   Upload,
-  Image as ImageIcon,
-  CheckSquare
+  Image as ImageIcon
 } from 'lucide-react';
-import { WorkOrder, PartInventory, ChecklistItem } from '../types';
+import { WorkOrder, PartInventory } from '../types';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { formatCurrency } from '../utils/formatters';
@@ -56,16 +55,6 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
   // Selected Parts
   const [selectedParts, setSelectedParts] = useState<Array<{ part_id: number; quantity_used: number }>>([]);
 
-  // Checklists (for Preventive Maintenance)
-  const [checklistValues, setChecklistValues] = useState<Array<{
-    item_key: string;
-    item_label: string;
-    expected_condition: string;
-    recorded_value: string;
-    status: 'pass' | 'fail' | 'warning' | 'na';
-    notes: string;
-  }>>([]);
-
   // Photos
   const [attachments, setAttachments] = useState<Array<{
     file_name: string;
@@ -75,30 +64,12 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
     file_size: number;
   }>>([]);
 
-  // Load Inventory & Checklists on mount
+  // Load Inventory on mount
   useEffect(() => {
     async function loadData() {
       try {
         const invRes = await api.getInventory();
         setInventoryList(invRes.parts);
-
-        // Prepopulate checklists if preventive
-        if (workOrder.type === 'preventive') {
-          const templates = await api.getChecklists();
-          const matched = templates.find((t) => t.equipment_category === workOrder.equipment_category) || templates[0];
-          if (matched && matched.checklist_items) {
-            setChecklistValues(
-              matched.checklist_items.map((item) => ({
-                item_key: item.id,
-                item_label: item.label,
-                expected_condition: item.expected_condition,
-                recorded_value: 'Within standard limit',
-                status: 'pass',
-                notes: 'Inspected and verified satisfactory',
-              }))
-            );
-          }
-        }
       } catch (err) {
         console.error('Failed to load initial report form data:', err);
       }
@@ -124,15 +95,29 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
     }
   };
 
-  // Add Part Row
+  const inStockParts = inventoryList.filter((p) => Number(p.quantity_on_hand) > 0);
+
+  // Add Part Row (only allows in-stock parts)
   const handleAddPart = () => {
-    if (inventoryList.length === 0) return;
-    setSelectedParts([...selectedParts, { part_id: inventoryList[0].id, quantity_used: 1 }]);
+    if (inStockParts.length === 0) {
+      setError('All spare parts in inventory are currently out of stock and cannot be selected.');
+      return;
+    }
+    const alreadyPicked = new Set(selectedParts.map((sp) => sp.part_id));
+    const preferred = inStockParts.find((p) => !alreadyPicked.has(p.id)) || inStockParts[0];
+    setSelectedParts([...selectedParts, { part_id: preferred.id, quantity_used: 1 }]);
   };
 
   const handleUpdatePart = (index: number, part_id: number, quantity_used: number) => {
+    const targetPart = inventoryList.find((p) => p.id === part_id);
+    if (!targetPart || Number(targetPart.quantity_on_hand) <= 0) {
+      setError(`"${targetPart?.name || 'Selected part'}" is out of stock and cannot be selected.`);
+      return;
+    }
+    const maxAllowed = Math.max(1, Number(targetPart.quantity_on_hand));
+    const safeQty = Math.max(1, Math.min(quantity_used, maxAllowed));
     const updated = [...selectedParts];
-    updated[index] = { part_id, quantity_used };
+    updated[index] = { part_id, quantity_used: safeQty };
     setSelectedParts(updated);
   };
 
@@ -202,6 +187,34 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    // Validate spare parts stock before submitting
+    if (selectedParts.length > 0) {
+      const requestedTotals = new Map<number, number>();
+      for (const item of selectedParts) {
+        const part = inventoryList.find((p) => p.id === item.part_id);
+        if (!part) {
+          setError('One of the selected spare parts could not be found in inventory.');
+          return;
+        }
+        if (Number(part.quantity_on_hand) <= 0) {
+          setError(`"${part.name}" (${part.part_code}) is out of stock and cannot be selected.`);
+          return;
+        }
+        requestedTotals.set(part.id, (requestedTotals.get(part.id) || 0) + Number(item.quantity_used || 0));
+      }
+
+      for (const [partId, totalQty] of requestedTotals.entries()) {
+        const part = inventoryList.find((p) => p.id === partId);
+        if (part && totalQty > Number(part.quantity_on_hand)) {
+          setError(
+            `Insufficient stock for "${part.name}": requested ${totalQty} ${part.unit}, but only ${part.quantity_on_hand} ${part.unit} available.`
+          );
+          return;
+        }
+      }
+    }
+
     setLoading(true);
 
     try {
@@ -223,7 +236,6 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
         defects_discovered: defectsDiscovered || null,
         follow_up_recommendations: followUpRecommendations || null,
         parts_used: selectedParts,
-        checklists: checklistValues,
         attachments,
       });
 
@@ -394,52 +406,69 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
 
           {/* Section 3: Spare Parts Usage (ACID Transaction - Deducts Stock) */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                 <Package className="w-4 h-4 text-emerald-400" /> Spare Parts Consumed (Inventory Deduction)
               </h4>
               <button
                 type="button"
                 onClick={handleAddPart}
-                className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 text-xs flex items-center gap-1 font-medium"
+                disabled={inStockParts.length === 0}
+                title={inStockParts.length === 0 ? 'All parts are currently out of stock' : 'Add an in-stock spare part'}
+                className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-45 disabled:cursor-not-allowed text-amber-400 border border-slate-700 text-xs flex items-center gap-1 font-medium cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" /> Add Part
+                <Plus className="w-3.5 h-3.5" /> {inStockParts.length === 0 ? 'No Stock Available' : 'Add Part'}
               </button>
             </div>
 
             {selectedParts.length === 0 ? (
               <div className="p-4 rounded-xl bg-slate-800/20 border border-dashed border-slate-800 text-center text-slate-500 text-xs">
-                No spare parts used for this maintenance task. Click "Add Part" if parts were replaced.
+                {inventoryList.length > 0 && inStockParts.length === 0
+                  ? 'All spare parts in inventory are currently out of stock and cannot be selected.'
+                  : 'No spare parts used for this maintenance task. Click "Add Part" if parts were replaced.'}
               </div>
             ) : (
               <div className="space-y-2">
                 {selectedParts.map((item, idx) => {
                   const part = inventoryList.find((p) => p.id === item.part_id);
+                  const isOutOfStock = !part || Number(part.quantity_on_hand) <= 0;
                   const isStockInsufficient = part ? item.quantity_used > part.quantity_on_hand : false;
 
                   return (
                     <div
                       key={idx}
                       className={`p-3 rounded-xl border flex flex-col sm:flex-row items-center gap-3 ${
-                        isStockInsufficient
+                        isOutOfStock || isStockInsufficient
                           ? 'bg-rose-500/10 border-rose-500/40'
                           : 'bg-slate-800/40 border-slate-700/60'
                       }`}
                     >
                       <div className="flex-1 w-full">
-                        <label className="block text-[10px] font-mono text-slate-400 mb-0.5">Select Part</label>
+                        <label className="block text-[10px] font-mono text-slate-400 mb-0.5">Select Part (Out-of-stock items disabled)</label>
                         <select
                           value={item.part_id}
                           onChange={(e) => handleUpdatePart(idx, Number(e.target.value), item.quantity_used)}
                           className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs"
                         >
-                          {inventoryList.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.part_code} - {p.name} (Stock: {p.quantity_on_hand} {p.unit}
-                              {currentUser?.role === 'admin' ? ` @ ${formatCurrency(p.unit_cost)}` : ''})
-                            </option>
-                          ))}
+                          {inventoryList.map((p) => {
+                            const outOfStock = Number(p.quantity_on_hand) <= 0;
+                            return (
+                              <option key={p.id} value={p.id} disabled={outOfStock}>
+                                {p.part_code} - {p.name}{' '}
+                                {outOfStock
+                                  ? `(Out of Stock — 0 ${p.unit})`
+                                  : `(Stock: ${p.quantity_on_hand} ${p.unit}${currentUser?.role === 'admin' ? ` @ ${formatCurrency(p.unit_cost)}` : ''})`}
+                              </option>
+                            );
+                          })}
                         </select>
+                        {(isOutOfStock || isStockInsufficient) && (
+                          <span className="text-[10px] text-rose-400 font-mono mt-1 block">
+                            {isOutOfStock
+                              ? 'Out of stock — select an available part or remove this row.'
+                              : `Exceeds available stock (${part?.quantity_on_hand} ${part?.unit} on hand).`}
+                          </span>
+                        )}
                       </div>
 
                       <div className="w-full sm:w-32">
@@ -447,9 +476,11 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                         <input
                           type="number"
                           min="1"
+                          max={part && part.quantity_on_hand > 0 ? part.quantity_on_hand : 1}
+                          disabled={isOutOfStock}
                           value={item.quantity_used}
                           onChange={(e) => handleUpdatePart(idx, item.part_id, Math.max(1, parseInt(e.target.value) || 1))}
-                          className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs font-mono"
+                          className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs font-mono disabled:opacity-50"
                         />
                       </div>
 
@@ -474,7 +505,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleRemovePart(idx)}
-                        className="p-1.5 text-slate-400 hover:text-rose-400 transition-colors"
+                        className="p-1.5 text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -485,81 +516,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
             )}
           </div>
 
-          {/* Section 4: PM Checklist Inspection Results (if preventive) */}
-          {checklistValues.length > 0 && (
-            <div className="space-y-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <CheckSquare className="w-4 h-4 text-purple-400" /> Preventive Maintenance Inspection Checklist
-              </h4>
-
-              <div className="space-y-2">
-                {checklistValues.map((chk, idx) => (
-                  <div key={chk.item_key} className="p-3 rounded-xl bg-slate-800/40 border border-slate-700/60 space-y-2">
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                      <div className="flex-1">
-                        <span className="font-semibold text-slate-200">{chk.item_label}</span>
-                        <span className="block text-[10px] text-slate-400 font-mono mt-0.5">
-                          Standard condition: {chk.expected_condition}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        {(['pass', 'warning', 'fail'] as const).map((st) => (
-                          <button
-                            key={st}
-                            type="button"
-                            onClick={() => {
-                              const updated = [...checklistValues];
-                              updated[idx].status = st;
-                              setChecklistValues(updated);
-                            }}
-                            className={`px-2.5 py-1 rounded text-[11px] font-bold uppercase transition-all ${
-                              chk.status === st
-                                ? st === 'pass'
-                                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/50'
-                                  : st === 'warning'
-                                  ? 'bg-amber-500/20 text-amber-400 border border-amber-500/50'
-                                  : 'bg-rose-500/20 text-rose-400 border border-rose-500/50'
-                                : 'bg-slate-800 text-slate-400 hover:text-slate-200'
-                            }`}
-                          >
-                            {st}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        placeholder="Recorded Value / Measurement..."
-                        value={chk.recorded_value}
-                        onChange={(e) => {
-                          const updated = [...checklistValues];
-                          updated[idx].recorded_value = e.target.value;
-                          setChecklistValues(updated);
-                        }}
-                        className="px-2.5 py-1 bg-slate-900 border border-slate-700 rounded text-slate-200 text-xs"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Inspection Notes / Observations..."
-                        value={chk.notes}
-                        onChange={(e) => {
-                          const updated = [...checklistValues];
-                          updated[idx].notes = e.target.value;
-                          setChecklistValues(updated);
-                        }}
-                        className="px-2.5 py-1 bg-slate-900 border border-slate-700 rounded text-slate-200 text-xs"
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Section 5: Testing Verification, Restoration & Downtime */}
+          {/* Section 4: Testing Verification, Restoration & Downtime */}
           <div className="space-y-3">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Operational Restoration & Downtime

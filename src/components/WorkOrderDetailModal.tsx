@@ -547,7 +547,8 @@ export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
             {/* Employee / Technician Crew Actions */}
             {isEmployee && (
               <>
-                {(workOrder.status === 'open' || !workOrder.assigned_technician_id) && (
+                {!['approved', 'closed', 'cancelled'].includes(workOrder.status) &&
+                  (workOrder.status === 'open' || !workOrder.assigned_technician_id) && (
                   <button
                     onClick={() => onAction && onAction('accept', workOrder)}
                     className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-md flex items-center gap-1.5 transition-all cursor-pointer"

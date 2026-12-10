@@ -46,20 +46,30 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
         setEquipmentList(eqRes);
         setTechnicians(usersRes.filter((u) => isEmployeeRole(u.role) && u.status === 'active'));
 
+        const availableEquipment = eqRes.filter((e) => e.operational_status !== 'decommissioned');
         if (initialEquipmentId) {
-          const match = eqRes.find((e) => e.id === initialEquipmentId);
+          const match = availableEquipment.find((e) => e.id === initialEquipmentId);
           if (match) {
             setEquipmentId(match.id);
             setPlantSection(match.plant_section);
             setLocation(match.location_description || '');
+          } else if (availableEquipment.length > 0) {
+            setEquipmentId(availableEquipment[0].id);
+            setPlantSection(availableEquipment[0].plant_section);
+            setLocation(availableEquipment[0].location_description || '');
+          } else {
+            setEquipmentId('');
           }
-        } else if (eqRes.length > 0) {
-          setEquipmentId(eqRes[0].id);
-          setPlantSection(eqRes[0].plant_section);
-          setLocation(eqRes[0].location_description || '');
+        } else if (availableEquipment.length > 0) {
+          setEquipmentId(availableEquipment[0].id);
+          setPlantSection(availableEquipment[0].plant_section);
+          setLocation(availableEquipment[0].location_description || '');
+        } else {
+          setEquipmentId('');
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error('Failed to load modal data:', err);
+        setError(err?.message || 'Failed to load equipment and technician options.');
       }
     }
     loadData();
@@ -77,7 +87,12 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!equipmentId) {
-      setError('Please select an equipment asset');
+      setError('Please select an operational equipment asset');
+      return;
+    }
+    const selectedEq = equipmentList.find((eq) => eq.id === Number(equipmentId));
+    if (selectedEq?.operational_status === 'decommissioned') {
+      setError('Decommissioned equipment cannot be selected for new work orders.');
       return;
     }
     setLoading(true);
@@ -181,12 +196,24 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
               onChange={(e) => handleEquipmentChange(Number(e.target.value))}
               className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs"
             >
-              {equipmentList.map((eq) => (
-                <option key={eq.id} value={eq.id}>
-                  {eq.asset_id} — {eq.name} ({eq.category} • {eq.plant_section})
-                </option>
-              ))}
+              {equipmentList.every((eq) => eq.operational_status === 'decommissioned') && (
+                <option value="">-- No operational equipment available --</option>
+              )}
+              {equipmentList.map((eq) => {
+                const isDecommissioned = eq.operational_status === 'decommissioned';
+                return (
+                  <option key={eq.id} value={eq.id} disabled={isDecommissioned}>
+                    {eq.asset_id} — {eq.name} ({eq.category} • {eq.plant_section})
+                    {isDecommissioned ? ' [Decommissioned — Unavailable]' : ''}
+                  </option>
+                );
+              })}
             </select>
+            {equipmentList.length > 0 && equipmentList.every((eq) => eq.operational_status === 'decommissioned') && (
+              <p className="text-[10px] text-rose-400 mt-1">
+                All registered assets are decommissioned. Register or restore an asset before creating a work order.
+              </p>
+            )}
           </div>
 
           {/* Priority & Technician Assignment */}
@@ -223,7 +250,9 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
                   ))}
                 </select>
                 <p className="text-[10px] text-amber-400/90 mt-1">
-                  {assignedTechnicianId
+                  {technicians.length === 0
+                    ? 'No active field employees found. Job will be broadcasted as an Open Area Request.'
+                    : assignedTechnicianId
                     ? 'This task will be directly assigned to the selected employee.'
                     : 'Broadcasts repair request to the area. Field employees can view and accept it.'}
                 </p>
@@ -308,8 +337,8 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={loading}
-              className="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-xs shadow-md transition-all cursor-pointer"
+              disabled={loading || !equipmentId}
+              className="px-5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-bold text-xs shadow-md transition-all cursor-pointer"
             >
               {loading
                 ? 'Submitting...'

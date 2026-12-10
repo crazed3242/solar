@@ -17,6 +17,7 @@ import { api } from '../services/api';
 
 export const AcidComplianceView: React.FC = () => {
   const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [testResponse, setTestResponse] = useState<{
     timestamp: string;
     allPassed: boolean;
@@ -25,11 +26,12 @@ export const AcidComplianceView: React.FC = () => {
 
   const handleRunTests = async () => {
     setRunning(true);
+    setError(null);
     try {
       const res = await api.runAcidTests();
       setTestResponse(res);
     } catch (err: any) {
-      alert(err.message || 'Failed to execute ACID tests');
+      setError(err.message || 'Failed to execute ACID tests');
     } finally {
       setRunning(false);
     }
@@ -62,6 +64,18 @@ export const AcidComplianceView: React.FC = () => {
           {running ? 'Executing Verification Tests...' : 'Run Live ACID Verification Suite'}
         </button>
       </div>
+
+      {error && (
+        <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <button onClick={() => setError(null)} className="text-[11px] font-mono opacity-80 hover:opacity-100 cursor-pointer">
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* 4 Pillars Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Sun,
   Bell,
@@ -36,6 +36,22 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onNavigate, onO
   const [currentTime, setCurrentTime] = useState<string>('');
   const [showNotifMenu, setShowNotifMenu] = useState<boolean>(false);
   const [showUserMenu, setShowUserMenu] = useState<boolean>(false);
+  const notifMenuRef = useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (notifMenuRef.current && !notifMenuRef.current.contains(target)) {
+        setShowNotifMenu(false);
+      }
+      if (userMenuRef.current && !userMenuRef.current.contains(target)) {
+        setShowUserMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Live PHT Clock
   useEffect(() => {
@@ -114,9 +130,12 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onNavigate, onO
         </button>
 
         {/* Notifications Popover */}
-        <div className="relative">
+        <div className="relative" ref={notifMenuRef}>
           <button
-            onClick={() => setShowNotifMenu(!showNotifMenu)}
+            onClick={() => {
+              setShowNotifMenu((prev) => !prev);
+              setShowUserMenu(false);
+            }}
             className="relative p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 text-slate-300 hover:text-white transition-colors"
             title="System Notifications"
           >
@@ -180,9 +199,12 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onNavigate, onO
         </div>
 
         {/* Quick Demo Role & User Switcher */}
-        <div className="relative">
+        <div className="relative" ref={userMenuRef}>
           <button
-            onClick={() => setShowUserMenu(!showUserMenu)}
+            onClick={() => {
+              setShowUserMenu((prev) => !prev);
+              setShowNotifMenu(false);
+            }}
             className="flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 border border-slate-700/80 transition-all text-left"
           >
             <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs ${

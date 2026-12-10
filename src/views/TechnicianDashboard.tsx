@@ -42,6 +42,7 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
   const [acceptingId, setAcceptingId] = useState<number | null>(null);
   const [joiningId, setJoiningId] = useState<number | null>(null);
   const [leavingId, setLeavingId] = useState<number | null>(null);
+  const [busyWoId, setBusyWoId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const fetchMyOrders = async () => {
@@ -76,7 +77,9 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
   }, [currentUser, refreshKey]);
 
   const needAck = assignedOrders.filter((w) => w.status === 'assigned');
-  const inProgress = assignedOrders.filter((w) => ['acknowledged', 'in_progress', 'on_hold'].includes(w.status));
+  const inProgress = assignedOrders.filter((w) =>
+    ['acknowledged', 'in_progress', 'on_hold', 'revision_required'].includes(w.status)
+  );
   const needRevision = assignedOrders.filter((w) => w.status === 'revision_required');
   const completed = assignedOrders.filter((w) => ['completed_pending_review', 'approved', 'closed'].includes(w.status));
 
@@ -137,15 +140,33 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
   const handleAcknowledge = async (woId: number, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!currentUser) return;
-    await api.acknowledgeAssignment(woId, currentUser.id);
-    fetchMyOrders();
+    setFeedback(null);
+    setBusyWoId(woId);
+    try {
+      await api.acknowledgeAssignment(woId, currentUser.id);
+      setFeedback({ type: 'success', message: 'Assignment acknowledged. You can start work when ready.' });
+      await fetchMyOrders();
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err?.message || 'Failed to acknowledge assignment' });
+    } finally {
+      setBusyWoId(null);
+    }
   };
 
   const handleStartWork = async (woId: number, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!currentUser) return;
-    await api.startWork(woId, currentUser.id);
-    fetchMyOrders();
+    setFeedback(null);
+    setBusyWoId(woId);
+    try {
+      await api.startWork(woId, currentUser.id);
+      setFeedback({ type: 'success', message: 'Work status updated to In Progress.' });
+      await fetchMyOrders();
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: err?.message || 'Failed to start work' });
+    } finally {
+      setBusyWoId(null);
+    }
   };
 
   return (
@@ -258,12 +279,17 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
               </span>
             </div>
           </div>
-          <button
-            onClick={() => onSubmitReport(needRevision[0])}
-            className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shrink-0 transition-colors cursor-pointer"
-          >
-            Revise Report #{needRevision[0].work_order_code} →
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {needRevision.map((revWo) => (
+              <button
+                key={revWo.id}
+                onClick={() => onSubmitReport(revWo)}
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition-colors cursor-pointer"
+              >
+                Revise #{revWo.work_order_code} →
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -492,10 +518,11 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                           </button>
                         )}
                         <button
+                          disabled={busyWoId === wo.id}
                           onClick={(e) => handleAcknowledge(wo.id, e)}
-                          className="px-3 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium text-xs shadow-xs cursor-pointer"
+                          className="px-3 py-1 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-medium text-xs shadow-xs cursor-pointer"
                         >
-                          Acknowledge Job
+                          {busyWoId === wo.id ? 'Updating...' : 'Acknowledge Job'}
                         </button>
                       </div>
                     </div>
@@ -568,12 +595,17 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                             {leavingId === wo.id ? 'Leaving...' : 'Leave Crew'}
                           </button>
                         )}
-                        {wo.status === 'acknowledged' && (
+                        {['acknowledged', 'on_hold'].includes(wo.status) && (
                           <button
+                            disabled={busyWoId === wo.id}
                             onClick={(e) => handleStartWork(wo.id, e)}
-                            className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-medium text-xs shadow-xs cursor-pointer"
+                            className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-medium text-xs shadow-xs cursor-pointer"
                           >
-                            Start Work
+                            {busyWoId === wo.id
+                              ? 'Starting...'
+                              : wo.status === 'on_hold'
+                              ? 'Resume Work'
+                              : 'Start Work'}
                           </button>
                         )}
                         {wo.status === 'in_progress' && (
@@ -585,6 +617,17 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                             className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs cursor-pointer"
                           >
                             Complete & Send Report →
+                          </button>
+                        )}
+                        {wo.status === 'revision_required' && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSubmitReport(wo);
+                            }}
+                            className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-xs cursor-pointer"
+                          >
+                            Revise & Resubmit Report →
                           </button>
                         )}
                       </div>
@@ -616,27 +659,35 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
-              {completed.map((wo) => {
-                const statusBadge = getStatusBadge(wo.status);
-                return (
-                  <tr
-                    key={wo.id}
-                    onClick={() => onSelectWorkOrder(wo.id)}
-                    className="hover:bg-slate-800/40 transition-colors cursor-pointer font-mono"
-                  >
-                    <td className="p-3 font-bold text-amber-400">{wo.work_order_code}</td>
-                    <td className="p-3 font-sans text-slate-200 font-semibold">{wo.equipment_name}</td>
-                    <td className="p-3 text-[10px] uppercase text-slate-300">{wo.type}</td>
-                    <td className="p-3 text-slate-300">{wo.labor_hours || 0} hrs</td>
-                    <td className="p-3">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
-                        {statusBadge.label}
-                      </span>
-                    </td>
-                    <td className="p-3 text-right text-cyan-400 hover:underline">View →</td>
-                  </tr>
-                );
-              })}
+              {completed.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-slate-500 text-xs">
+                    No completed or submitted work orders yet.
+                  </td>
+                </tr>
+              ) : (
+                completed.map((wo) => {
+                  const statusBadge = getStatusBadge(wo.status);
+                  return (
+                    <tr
+                      key={wo.id}
+                      onClick={() => onSelectWorkOrder(wo.id)}
+                      className="hover:bg-slate-800/40 transition-colors cursor-pointer font-mono"
+                    >
+                      <td className="p-3 font-bold text-amber-400">{wo.work_order_code}</td>
+                      <td className="p-3 font-sans text-slate-200 font-semibold">{wo.equipment_name}</td>
+                      <td className="p-3 text-[10px] uppercase text-slate-300">{wo.type}</td>
+                      <td className="p-3 text-slate-300">{wo.labor_hours || 0} hrs</td>
+                      <td className="p-3">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
+                          {statusBadge.label}
+                        </span>
+                      </td>
+                      <td className="p-3 text-right text-cyan-400 hover:underline">View →</td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

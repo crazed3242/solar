@@ -26,6 +26,7 @@ export const InventoryView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
 
   // Receive Stock Modal
@@ -68,9 +69,14 @@ export const InventoryView: React.FC = () => {
 
   const handleReceiveStock = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (parts.length === 0) {
+      setModalError('No spare parts exist in inventory yet.');
+      return;
+    }
     setSubmitting(true);
+    setModalError(null);
     try {
-      const result = await api.receiveInventory({
+      await api.receiveInventory({
         ...receiveData,
         performed_by_id: currentUser?.id || 1,
       });
@@ -79,7 +85,7 @@ export const InventoryView: React.FC = () => {
       setActionSuccess(`Successfully received ${receiveData.quantity} unit(s). Updated stock balance.`);
       setTimeout(() => setActionSuccess(null), 4000);
     } catch (err: any) {
-      alert(err.message || 'Failed to receive stock');
+      setModalError(err.message || 'Failed to receive stock');
     } finally {
       setSubmitting(false);
     }
@@ -87,7 +93,12 @@ export const InventoryView: React.FC = () => {
 
   const handleAdjustStock = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (parts.length === 0) {
+      setModalError('No spare parts exist in inventory yet.');
+      return;
+    }
     setSubmitting(true);
+    setModalError(null);
     try {
       await api.adjustInventory({
         ...adjustData,
@@ -98,7 +109,7 @@ export const InventoryView: React.FC = () => {
       setActionSuccess('Inventory stock count successfully adjusted.');
       setTimeout(() => setActionSuccess(null), 4000);
     } catch (err: any) {
-      alert(err.message || 'Failed to adjust stock');
+      setModalError(err.message || 'Failed to adjust stock');
     } finally {
       setSubmitting(false);
     }
@@ -143,7 +154,10 @@ export const InventoryView: React.FC = () => {
           {isAdmin && (
             <>
               <button
+                disabled={parts.length === 0}
+                title={parts.length === 0 ? 'No spare parts available in catalog' : 'Receive stock shipment'}
                 onClick={() => {
+                  setModalError(null);
                   if (parts.length > 0) {
                     setReceiveData({
                       part_id: parts[0].id,
@@ -154,13 +168,16 @@ export const InventoryView: React.FC = () => {
                   }
                   setShowReceiveModal(true);
                 }}
-                className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition-all"
+                className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
               >
                 <Plus className="w-4 h-4" /> Receive Stock
               </button>
 
               <button
+                disabled={parts.length === 0}
+                title={parts.length === 0 ? 'No spare parts available in catalog' : 'Audit or adjust physical stock'}
                 onClick={() => {
+                  setModalError(null);
                   if (parts.length > 0) {
                     setAdjustData({
                       part_id: parts[0].id,
@@ -170,7 +187,7 @@ export const InventoryView: React.FC = () => {
                   }
                   setShowAdjustModal(true);
                 }}
-                className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all"
+                className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 Audit / Adjust Stock
               </button>
@@ -271,7 +288,11 @@ export const InventoryView: React.FC = () => {
                     </td>
                   )}
                   <td className="p-3.5 text-center font-mono">
-                    {isLow ? (
+                    {p.quantity_on_hand <= 0 ? (
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-rose-600/25 text-rose-300 border border-rose-500/50">
+                        Out of Stock
+                      </span>
+                    ) : isLow ? (
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-rose-500/20 text-rose-400 border border-rose-500/40">
                         Low Stock
                       </span>
@@ -347,6 +368,11 @@ export const InventoryView: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs">
           <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 text-xs text-slate-100 space-y-4">
             <h3 className="font-bold text-base">Receive Spare Parts Stock</h3>
+            {modalError && (
+              <div className="p-2.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs">
+                {modalError}
+              </div>
+            )}
             <form onSubmit={handleReceiveStock} className="space-y-3">
               <div>
                 <label className="block text-slate-400 font-mono text-[10px] mb-1">Select Part</label>
@@ -437,6 +463,11 @@ export const InventoryView: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xs">
           <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6 text-xs text-slate-100 space-y-4">
             <h3 className="font-bold text-base">Adjust Physical Inventory Count</h3>
+            {modalError && (
+              <div className="p-2.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs">
+                {modalError}
+              </div>
+            )}
             <form onSubmit={handleAdjustStock} className="space-y-3">
               <div>
                 <label className="block text-slate-400 font-mono text-[10px] mb-1">Select Part</label>

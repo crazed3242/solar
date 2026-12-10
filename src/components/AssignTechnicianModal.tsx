@@ -24,10 +24,14 @@ export const AssignTechnicianModal: React.FC<AssignTechnicianModalProps> = ({
 
   useEffect(() => {
     async function loadTechs() {
-      const users = await api.getUsers();
-      const techList = users.filter((u) => isEmployeeRole(u.role) && u.status === 'active');
-      setTechnicians(techList);
-      if (techList.length > 0) setSelectedTechId(techList[0].id);
+      try {
+        const users = await api.getUsers();
+        const techList = users.filter((u) => isEmployeeRole(u.role) && u.status === 'active');
+        setTechnicians(techList);
+        if (techList.length > 0) setSelectedTechId(techList[0].id);
+      } catch (err: any) {
+        setError(err?.message || 'Failed to load active field employees.');
+      }
     }
     loadTechs();
   }, []);
@@ -81,15 +85,25 @@ export const AssignTechnicianModal: React.FC<AssignTechnicianModalProps> = ({
             <label className="block text-slate-400 font-mono text-[11px] mb-1">Select Technician *</label>
             <select
               value={selectedTechId}
-              onChange={(e) => setSelectedTechId(Number(e.target.value))}
-              className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs"
+              disabled={technicians.length === 0}
+              onChange={(e) => setSelectedTechId(e.target.value ? Number(e.target.value) : '')}
+              className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs disabled:opacity-60"
             >
-              {technicians.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.full_name} ({t.employee_id} • {t.active_workload || 0} active jobs)
-                </option>
-              ))}
+              {technicians.length === 0 ? (
+                <option value="">-- No active field employees available --</option>
+              ) : (
+                technicians.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.full_name} ({t.employee_id} • {t.active_workload || 0} active jobs)
+                  </option>
+                ))
+              )}
             </select>
+            {technicians.length === 0 && (
+              <p className="text-[10px] text-amber-400 mt-1">
+                Activate or add at least one field employee account before assigning this job.
+              </p>
+            )}
           </div>
 
           <div>
@@ -113,8 +127,8 @@ export const AssignTechnicianModal: React.FC<AssignTechnicianModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={loading}
-              className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold text-xs shadow-md transition-all"
+              disabled={loading || !selectedTechId || technicians.length === 0}
+              className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs shadow-md transition-all cursor-pointer"
             >
               {loading ? 'Assigning...' : 'Assign Job'}
             </button>

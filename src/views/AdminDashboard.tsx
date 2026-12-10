@@ -5,7 +5,6 @@ import {
   Clock,
   AlertTriangle,
   DollarSign,
-  CalendarCheck,
   CheckCircle2,
   Users,
   ShieldAlert,
@@ -68,7 +67,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           ? api.getIssueReports().catch(() => [])
           : isManager
             ? api.getIssueReports({ forRole: 'manager' }).catch(() => [])
-            : Promise.resolve([]),
+            : isSiteEngineer
+              ? api.getIssueReports({ forRole: 'site_engineer' }).catch(() => [])
+              : Promise.resolve([]),
       ]);
 
       const safeRep = repRes && repRes.kpis ? repRes : {
@@ -163,7 +164,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
               {isSiteEngineer
-                ? 'Create, assign, and dispatch solar maintenance work orders & preventive schedules to field workers'
+                ? 'Create, assign, and dispatch solar maintenance work orders to field workers'
                 : isManager
                   ? 'Observe live active repairs and collaborative crews, review submitted reports, and monitor spare parts'
                   : 'Approve pending user accounts, triage employee issue reports, inspect audit logs, and govern plant operations'}
@@ -218,20 +219,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           )}
 
           {isSiteEngineer && (
-            <>
-              <button
-                onClick={() => onNavigate('preventive')}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <CalendarCheck className="w-3.5 h-3.5 text-indigo-400" /> PM Schedules
-              </button>
-              <button
-                onClick={onCreateWorkOrder}
-                className="px-3.5 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> Create & Dispatch Work Order
-              </button>
-            </>
+            <button
+              onClick={onCreateWorkOrder}
+              className="px-3.5 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Create & Dispatch Work Order
+            </button>
           )}
 
           {isManager && (
@@ -296,29 +289,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* Open Employee Issue Reports Alert Banner (Admin & Manager) */}
-      {(isAdmin || isManager) && openIssues.length > 0 && (
+      {/* Open Employee Issue Reports Alert Banner (Admin, Manager & Site Engineer Read-Only) */}
+      {(isAdmin || isManager || isSiteEngineer) && openIssues.length > 0 && (
         <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
               <Flag className="w-5 h-5" />
             </div>
             <div>
-              <span className="font-bold text-rose-300">
-                {openIssues.length} Open Employee Issue Report{openIssues.length > 1 ? 's' : ''} Requiring Attention
+              <span className="font-bold text-rose-300 tabular-nums">
+                {openIssues.length} Open Employee Issue Report{openIssues.length > 1 ? 's' : ''} {isSiteEngineer ? 'Involving Site Engineers' : 'Requiring Attention'}
               </span>
               <p className="text-slate-300 mt-0.5">
-                {isManager
-                  ? 'Field workers reported dispatch or coordination errors involving Site Engineers.'
-                  : 'Field workers reported conflicting instructions, assignment errors, or coordination issues.'}
+                {isSiteEngineer
+                  ? 'Field personnel flagged dispatch or coordination issues involving Site Engineers (read-only view for awareness).'
+                  : isManager
+                    ? 'Field workers reported dispatch or coordination errors involving Site Engineers.'
+                    : 'Field workers reported conflicting instructions, assignment errors, or coordination issues.'}
               </p>
             </div>
           </div>
           <button
             onClick={() => onNavigate('issue_reports')}
-            className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shrink-0 transition-colors cursor-pointer"
+            className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shrink-0 transition-colors cursor-pointer whitespace-nowrap"
           >
-            Open Issue Reports →
+            {isSiteEngineer ? 'View Issue Reports →' : 'Open Issue Reports →'}
           </button>
         </div>
       )}

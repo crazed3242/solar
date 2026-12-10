@@ -7,7 +7,6 @@ import { TechnicianDashboard } from './views/TechnicianDashboard';
 import { WorkOrdersView } from './views/WorkOrdersView';
 import { DailyActivityView } from './views/DailyActivityView';
 import { EquipmentView } from './views/EquipmentView';
-import { PreventiveMaintenanceView } from './views/PreventiveMaintenanceView';
 import { InventoryView } from './views/InventoryView';
 import { ReportsView } from './views/ReportsView';
 import { UsersView } from './views/UsersView';
@@ -44,7 +43,7 @@ const AppContent: React.FC = () => {
         const allowedAdminTabs = ['dashboard', 'work_orders', 'daily_activity', 'equipment', 'reports', 'users', 'audit', 'acid_compliance', 'issue_reports'];
         setActiveTab((prev) => (allowedAdminTabs.includes(prev) ? prev : 'dashboard'));
       } else if (currentUser.role === 'site_engineer') {
-        const allowedEngineerTabs = ['dashboard', 'work_orders', 'daily_activity', 'equipment', 'preventive'];
+        const allowedEngineerTabs = ['dashboard', 'work_orders', 'daily_activity', 'equipment', 'issue_reports'];
         setActiveTab((prev) => (allowedEngineerTabs.includes(prev) ? prev : 'dashboard'));
       } else if (currentUser.role === 'manager') {
         const allowedManagerTabs = ['dashboard', 'work_orders', 'daily_activity', 'equipment', 'inventory', 'issue_reports'];
@@ -59,6 +58,7 @@ const AppContent: React.FC = () => {
   // Modals state
   const [selectedWorkOrder, setSelectedWorkOrder] = useState<WorkOrder | null>(null);
   const [showCreateWO, setShowCreateWO] = useState<boolean>(false);
+  const [createWOEquipmentId, setCreateWOEquipmentId] = useState<number | undefined>(undefined);
   const [reportingWO, setReportingWO] = useState<WorkOrder | null>(null);
   const [reviewingWO, setReviewingWO] = useState<WorkOrder | null>(null);
   const [assigningWO, setAssigningWO] = useState<WorkOrder | null>(null);
@@ -72,8 +72,9 @@ const AppContent: React.FC = () => {
     try {
       const wo = await api.getWorkOrder(woId);
       setSelectedWorkOrder(wo);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load work order details:', err);
+      setActionFeedback({ type: 'error', message: err?.message || 'Failed to load work order details.' });
     }
   };
 
@@ -222,11 +223,12 @@ const AppContent: React.FC = () => {
           {activeTab === 'equipment' && (
             <EquipmentView
               onSelectEquipment={(id) => setHistoryEquipId(id)}
-              onCreateWorkOrderForAsset={(id) => setShowCreateWO(true)}
+              onCreateWorkOrderForAsset={(id) => {
+                setCreateWOEquipmentId(id);
+                setShowCreateWO(true);
+              }}
             />
           )}
-
-          {activeTab === 'preventive' && (isSiteEngineer || isManager) && <PreventiveMaintenanceView />}
 
           {activeTab === 'inventory' && isManager && <InventoryView />}
 
@@ -259,9 +261,14 @@ const AppContent: React.FC = () => {
 
       {showCreateWO && (
         <CreateWorkOrderModal
-          onClose={() => setShowCreateWO(false)}
+          initialEquipmentId={createWOEquipmentId}
+          onClose={() => {
+            setShowCreateWO(false);
+            setCreateWOEquipmentId(undefined);
+          }}
           onSuccess={() => {
             setShowCreateWO(false);
+            setCreateWOEquipmentId(undefined);
             setRefreshTrigger((n) => n + 1);
             setActiveTab('work_orders');
           }}

@@ -2,7 +2,6 @@ import React from 'react';
 import {
   LayoutDashboard,
   ClipboardList,
-  CalendarCheck2,
   Cpu,
   Package,
   FileBarChart,
@@ -59,9 +58,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const siteEngineerNavItems: NavItem[] = [
     { id: 'dashboard', label: 'Site Engineer Dispatch', icon: LayoutDashboard },
     { id: 'work_orders', label: 'Work Orders & Dispatch', icon: ClipboardList, highlight: true },
-    { id: 'preventive', label: 'PM Schedules & Checklists', icon: CalendarCheck2 },
     { id: 'daily_activity', label: 'Daily Activity Monitor', icon: CalendarDays },
     { id: 'equipment', label: 'Equipment & History', icon: Cpu },
+    { id: 'issue_reports', label: 'Issue Reports', icon: ShieldAlert, badge: 'Read-Only' },
   ];
 
   const managerNavItems: NavItem[] = [

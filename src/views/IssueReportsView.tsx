@@ -18,6 +18,7 @@ import {
   X,
   ZoomIn,
   Download,
+  Eye,
 } from 'lucide-react';
 import {
   IssueReport,
@@ -29,6 +30,7 @@ import {
   WorkOrder,
   isAdminRole,
   isManagerRole,
+  isSiteEngineerRole,
   isEmployeeRole,
   getRoleLabel,
 } from '../types';
@@ -75,7 +77,9 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
   const { currentUser } = useAuth();
   const isAdmin = isAdminRole(currentUser?.role);
   const isManager = isManagerRole(currentUser?.role);
+  const isSiteEngineer = isSiteEngineerRole(currentUser?.role);
   const isEmployee = isEmployeeRole(currentUser?.role);
+  const canBrowseQueue = isAdmin || isManager || isSiteEngineer;
 
   const [reports, setReports] = useState<IssueReport[]>([]);
   const [targetUsers, setTargetUsers] = useState<User[]>([]);
@@ -113,7 +117,9 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
         ? { reporterId: currentUser.id }
         : isManager
           ? { forRole: 'manager' }
-          : undefined;
+          : isSiteEngineer
+            ? { forRole: 'site_engineer' }
+            : undefined;
 
       const [fetchedReports, allUsers, allWos] = await Promise.all([
         api.getIssueReports(reportFilters).catch(() => []),
@@ -191,7 +197,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
 
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentUser) return;
+    if (!currentUser || !isEmployee) return;
     setFeedback(null);
 
     if (!reportedUserId) {
@@ -303,9 +309,11 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
           <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${
             isEmployee
               ? 'bg-rose-500/15 border-rose-500/30 text-rose-400'
-              : isManager
-                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-                : 'bg-amber-500/15 border-amber-500/30 text-amber-400'
+              : isSiteEngineer
+                ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-400'
+                : isManager
+                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                  : 'bg-amber-500/15 border-amber-500/30 text-amber-400'
           }`}>
             <Flag className="w-5 h-5" />
           </div>
@@ -313,19 +321,29 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
             <h2 className="text-lg font-bold text-slate-100">
               {isEmployee
                 ? 'Report an Issue or Error'
-                : isManager
-                  ? 'Site Engineer Coordination Issues'
-                  : 'Employee Issue & Error Reports'}
+                : isSiteEngineer
+                  ? 'Site Engineer Issue Reports (Read-Only)'
+                  : isManager
+                    ? 'Site Engineer Coordination Issues'
+                    : 'Employee Issue & Error Reports'}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5 max-w-2xl">
               {isEmployee
                 ? 'Report conflicting instructions, assignment errors, coordination issues, or safety concerns involving Site Engineers or Operations Managers directly for review.'
-                : isManager
-                  ? 'Monitor and resolve field worker reports involving Site Engineer dispatch or coordination. Reports targeting Managers are routed confidentially to System Administrators.'
-                  : 'Review, triage, and resolve issues or errors reported by field employees involving Site Engineers and Operations Managers.'}
+                : isSiteEngineer
+                  ? 'Strict read-only view of field worker reports involving Site Engineers. Status triage and resolution are handled independently by Operations Managers and System Administrators.'
+                  : isManager
+                    ? 'Monitor and resolve field worker reports involving Site Engineer dispatch or coordination. Reports targeting Managers are routed confidentially to System Administrators.'
+                    : 'Review, triage, and resolve issues or errors reported by field employees involving Site Engineers and Operations Managers.'}
             </p>
           </div>
         </div>
+
+        {isSiteEngineer && (
+          <span className="px-3 py-1.5 rounded-lg bg-indigo-500/15 border border-indigo-500/35 text-indigo-300 text-xs font-mono font-semibold inline-flex items-center gap-1.5 shrink-0 self-start md:self-center">
+            <Eye className="w-3.5 h-3.5" /> Read-Only Access
+          </span>
+        )}
       </div>
 
       {feedback && (
@@ -344,9 +362,9 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
         </div>
       )}
 
-      {/* KPI Strip for Admin & Manager */}
-      {(isAdmin || isManager) && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 font-mono">
+      {/* KPI Strip for Admin, Manager & Site Engineer */}
+      {canBrowseQueue && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 font-mono tabular-nums">
           <div className="p-4 rounded-xl bg-slate-850 border border-slate-800">
             <span className="text-[10px] text-slate-400 uppercase block">Open Reports</span>
             <span className="text-2xl font-bold text-rose-400 mt-1 block">{stats.open}</span>
@@ -573,8 +591,8 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
         </form>
       )}
 
-      {/* Filter Bar (Admin & Manager) */}
-      {(isAdmin || isManager) && (
+      {/* Filter Bar (Admin, Manager & Site Engineer) */}
+      {canBrowseQueue && (
         <div className="p-4 rounded-xl bg-slate-850 border border-slate-800 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
           <div className="relative flex-1 min-w-[220px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -582,7 +600,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search code, employee, Site Engineer, Manager, work order..."
+              placeholder="Search code, employee, Site Engineer, work order..."
               className="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-amber-500"
             />
           </div>
@@ -631,11 +649,29 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
 
       {/* Reports Feed */}
       <div className="p-5 rounded-2xl bg-slate-850 border border-slate-800 space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2 tabular-nums">
             <ShieldAlert className="w-4 h-4 text-amber-400" />
-            {isEmployee ? `My Submitted Issue Reports (${filteredReports.length})` : `Reported Issues Queue (${filteredReports.length})`}
+            {isEmployee
+              ? `My Submitted Issue Reports (${filteredReports.length})`
+              : isSiteEngineer
+                ? `Site Engineer Issue Reports Queue (${filteredReports.length})`
+                : `Reported Issues Queue (${filteredReports.length})`}
           </h3>
+          {canBrowseQueue && (searchTerm || statusFilter !== 'all' || severityFilter !== 'all' || categoryFilter !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm('');
+                setStatusFilter('all');
+                setSeverityFilter('all');
+                setCategoryFilter('all');
+              }}
+              className="text-[11px] font-mono text-amber-400 hover:text-amber-300 cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          )}
         </div>
 
         {loading ? (
@@ -647,7 +683,9 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
           <div className="p-8 rounded-xl bg-slate-900/50 border border-dashed border-slate-800 text-center text-slate-500 text-xs">
             {isEmployee
               ? 'You have not submitted any issue reports yet.'
-              : 'No issue reports match the selected filters.'}
+              : isSiteEngineer && reports.length === 0
+                ? 'No field worker issue reports involving Site Engineers have been filed.'
+                : 'No issue reports match the selected filters.'}
           </div>
         ) : (
           <div className="space-y-3">

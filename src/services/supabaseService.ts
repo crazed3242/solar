@@ -246,7 +246,59 @@ export const supabaseService = {
       .order('role', { ascending: true })
       .order('full_name', { ascending: true });
     if (error) throw error;
-    return data || [];
+
+    const users = data || [];
+    if (users.length === 0) return users;
+
+    const activeCount = new Map<number, Set<number>>();
+    const completedCount = new Map<number, Set<number>>();
+
+    const addJob = (map: Map<number, Set<number>>, userId: number | null | undefined, woId: number) => {
+      if (!userId) return;
+      let set = map.get(userId);
+      if (!set) {
+        set = new Set<number>();
+        map.set(userId, set);
+      }
+      set.add(woId);
+    };
+
+    try {
+      const { data: woRows } = await supabase
+        .from('work_orders')
+        .select('id, assigned_technician_id, status');
+
+      const woStatusMap = new Map<number, string>();
+      for (const wo of woRows || []) {
+        woStatusMap.set(wo.id, wo.status);
+        if (['assigned', 'acknowledged', 'in_progress', 'on_hold', 'revision_required'].includes(wo.status)) {
+          addJob(activeCount, wo.assigned_technician_id, wo.id);
+        } else if (['approved', 'closed'].includes(wo.status)) {
+          addJob(completedCount, wo.assigned_technician_id, wo.id);
+        }
+      }
+
+      try {
+        const { data: collabRows } = await supabase
+          .from('work_order_collaborators')
+          .select('work_order_id, technician_id');
+        for (const c of collabRows || []) {
+          const st = woStatusMap.get(c.work_order_id);
+          if (!st) continue;
+          if (['assigned', 'acknowledged', 'in_progress', 'on_hold', 'revision_required'].includes(st)) {
+            addJob(activeCount, c.technician_id, c.work_order_id);
+          } else if (['approved', 'closed'].includes(st)) {
+            addJob(completedCount, c.technician_id, c.work_order_id);
+          }
+        }
+      } catch {}
+    } catch {}
+
+    return users.map((u: any) => ({
+      ...u,
+      active_workload: activeCount.get(u.id)?.size || 0,
+      completed_jobs: completedCount.get(u.id)?.size || 0,
+    }));
   },
 
   createUser: async (userData: {
@@ -544,7 +596,9 @@ export const supabaseService = {
       q = q.eq('equipment_id', filters.equipmentId);
     }
     if (filters?.unassigned || filters?.status === 'unassigned') {
-      q = q.or('assigned_technician_id.is.null,status.eq.open');
+      q = q
+        .or('assigned_technician_id.is.null,status.eq.open')
+        .not('status', 'in', '("approved","closed","cancelled")');
     }
     if (filters?.search) {
       q = q.or(`work_order_code.ilike.%${filters.search}%,problem_description.ilike.%${filters.search}%`);
@@ -554,7 +608,12 @@ export const supabaseService = {
     const { data, error } = await q;
     if (error) throw error;
 
-    const woIds = (data || []).map((w: any) => w.id);
+    const filteredRows =
+      filters?.unassigned || filters?.status === 'unassigned'
+        ? (data || []).filter((w: any) => !['approved', 'closed', 'cancelled'].includes(w.status))
+        : data || [];
+
+    const woIds = filteredRows.map((w: any) => w.id);
     const collabMap = new Map<number, WorkOrderCollaborator[]>();
     if (woIds.length > 0) {
       try {
@@ -579,7 +638,7 @@ export const supabaseService = {
       } catch {}
     }
 
-    return (data || []).map((w: any) => ({
+    return filteredRows.map((w: any) => ({
       ...w,
       equipment_name: w.equipment?.name,
       asset_id: w.equipment?.asset_id,
@@ -650,6 +709,18 @@ export const supabaseService = {
   },
 
   createWorkOrder: async (data: any): Promise<any> => {
+    const { data: eqRow, error: eqErr } = await supabase
+      .from('equipment')
+      .select('id, operational_status')
+      .eq('id', data.equipment_id)
+      .maybeSingle();
+    if (eqErr || !eqRow) {
+      throw new Error('Selected equipment asset was not found.');
+    }
+    if (eqRow.operational_status === 'decommissioned') {
+      throw new Error('Decommissioned equipment cannot receive new work orders.');
+    }
+
     const year = new Date().getFullYear();
     const { count } = await supabase.from('work_orders').select('*', { count: 'exact', head: true });
     const nextSeq = String((count || 0) + 1).padStart(4, '0');
@@ -698,6 +769,30 @@ export const supabaseService = {
   },
 
   assignWorkOrder: async (id: number, technicianId: number, assignedById: number, notes?: string): Promise<any> => {
+    const { data: existingWo, error: woFetchErr } = await supabase
+      .from('work_orders')
+      .select('id, status, work_order_code, priority, equipment_id')
+      .eq('id', id)
+      .maybeSingle();
+    if (woFetchErr || !existingWo) {
+      throw new Error('Work order not found.');
+    }
+    if (['approved', 'closed', 'cancelled'].includes(existingWo.status)) {
+      throw new Error('Cannot assign a work order that is already approved, closed, or cancelled.');
+    }
+
+    const { data: techUser, error: techErr } = await supabase
+      .from('users')
+      .select('id, role, status, full_name')
+      .eq('id', technicianId)
+      .maybeSingle();
+    if (techErr || !techUser) {
+      throw new Error('Selected employee account was not found.');
+    }
+    if (techUser.status !== 'active' || !['employee', 'technician'].includes(techUser.role)) {
+      throw new Error('Only active field employee accounts can be assigned to work orders.');
+    }
+
     const { data: wo, error } = await supabase
       .from('work_orders')
       .update({
@@ -720,11 +815,22 @@ export const supabaseService = {
 
     await supabase.from('work_order_status_history').insert({
       work_order_id: id,
-      from_status: 'open',
+      from_status: existingWo.status,
       to_status: 'assigned',
       changed_by_id: assignedById,
-      notes: `Assigned to technician ID ${technicianId}`,
+      notes: `Assigned to ${techUser.full_name} (ID ${technicianId})${notes ? `. ${notes}` : ''}`,
     });
+
+    try {
+      await supabase.from('notifications').insert({
+        user_id: technicianId,
+        title: `Work Order Assignment: ${existingWo.work_order_code}`,
+        message: `You were assigned to ${existingWo.work_order_code} (${String(existingWo.priority || 'medium').toUpperCase()} priority).`,
+        type: 'assignment',
+        work_order_id: id,
+        equipment_id: existingWo.equipment_id,
+      });
+    } catch {}
 
     return wo;
   },
@@ -804,12 +910,31 @@ export const supabaseService = {
   },
 
   acceptWorkOrder: async (id: number, technicianId: number): Promise<any> => {
+    const { data: existingWo, error: fetchErr } = await supabase
+      .from('work_orders')
+      .select('id, status, assigned_technician_id, actual_start')
+      .eq('id', id)
+      .maybeSingle();
+    if (fetchErr || !existingWo) {
+      throw new Error('Work order not found.');
+    }
+    if (['approved', 'closed', 'cancelled'].includes(existingWo.status)) {
+      throw new Error('This work order is already closed or approved and cannot be accepted.');
+    }
+    if (
+      existingWo.assigned_technician_id &&
+      existingWo.assigned_technician_id !== technicianId &&
+      existingWo.status !== 'open'
+    ) {
+      throw new Error('This repair job has already been claimed by another worker.');
+    }
+
     const { data: wo, error } = await supabase
       .from('work_orders')
       .update({
         assigned_technician_id: technicianId,
         status: 'in_progress',
-        actual_start: new Date().toISOString(),
+        actual_start: existingWo.actual_start || new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })
       .eq('id', id)
@@ -828,7 +953,7 @@ export const supabaseService = {
 
     await supabase.from('work_order_status_history').insert({
       work_order_id: id,
-      from_status: 'assigned',
+      from_status: existingWo.status,
       to_status: 'in_progress',
       changed_by_id: technicianId,
       notes: 'Accepted and started repair work by technician',
@@ -838,6 +963,12 @@ export const supabaseService = {
   },
 
   acknowledgeAssignment: async (id: number, technicianId: number): Promise<any> => {
+    const { data: existingWo } = await supabase
+      .from('work_orders')
+      .select('status')
+      .eq('id', id)
+      .maybeSingle();
+
     const { data: wo, error } = await supabase
       .from('work_orders')
       .update({
@@ -858,7 +989,7 @@ export const supabaseService = {
 
     await supabase.from('work_order_status_history').insert({
       work_order_id: id,
-      from_status: 'assigned',
+      from_status: existingWo?.status || 'assigned',
       to_status: 'acknowledged',
       changed_by_id: technicianId,
       notes: 'Assignment acknowledged by technician',
@@ -868,11 +999,17 @@ export const supabaseService = {
   },
 
   startWork: async (id: number, technicianId: number): Promise<any> => {
+    const { data: existingWo } = await supabase
+      .from('work_orders')
+      .select('status, actual_start')
+      .eq('id', id)
+      .maybeSingle();
+
     const { data: wo, error } = await supabase
       .from('work_orders')
       .update({
         status: 'in_progress',
-        actual_start: new Date().toISOString(),
+        actual_start: existingWo?.actual_start || new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })
       .eq('id', id)
@@ -883,7 +1020,7 @@ export const supabaseService = {
 
     await supabase.from('work_order_status_history').insert({
       work_order_id: id,
-      from_status: 'acknowledged',
+      from_status: existingWo?.status || 'acknowledged',
       to_status: 'in_progress',
       changed_by_id: technicianId,
       notes: 'Technician mobilized and started work on site',
@@ -893,6 +1030,12 @@ export const supabaseService = {
   },
 
   holdWork: async (id: number, userId: number, reason: string): Promise<any> => {
+    const { data: existingWo } = await supabase
+      .from('work_orders')
+      .select('status')
+      .eq('id', id)
+      .maybeSingle();
+
     const { data: wo, error } = await supabase
       .from('work_orders')
       .update({
@@ -907,7 +1050,7 @@ export const supabaseService = {
 
     await supabase.from('work_order_status_history').insert({
       work_order_id: id,
-      from_status: 'in_progress',
+      from_status: existingWo?.status || 'in_progress',
       to_status: 'on_hold',
       changed_by_id: userId,
       notes: `Put on hold: ${reason}`,
@@ -926,6 +1069,36 @@ export const supabaseService = {
     if (woErr || !wo) throw new Error('Work order not found');
 
     const techId = reportData.technician_id || wo.assigned_technician_id || 1;
+
+    // 1b. Validate spare parts stock before committing report or deducting inventory
+    if (Array.isArray(reportData.parts_used) && reportData.parts_used.length > 0) {
+      const requestedTotals = new Map<number, number>();
+      for (const item of reportData.parts_used) {
+        const qty = Number(item.quantity_used);
+        if (qty <= 0) continue;
+        requestedTotals.set(Number(item.part_id), (requestedTotals.get(Number(item.part_id)) || 0) + qty);
+      }
+
+      for (const [partId, totalQty] of requestedTotals.entries()) {
+        const { data: partRow, error: partErr } = await supabase
+          .from('parts_inventory')
+          .select('id, name, unit, quantity_on_hand')
+          .eq('id', partId)
+          .maybeSingle();
+
+        if (partErr || !partRow) {
+          throw new Error(`Spare part ID ${partId} was not found in inventory.`);
+        }
+        if (Number(partRow.quantity_on_hand || 0) <= 0) {
+          throw new Error(`OUT OF STOCK: "${partRow.name}" has 0 ${partRow.unit} in stock and cannot be selected.`);
+        }
+        if (Number(partRow.quantity_on_hand || 0) < totalQty) {
+          throw new Error(
+            `INSUFFICIENT STOCK: Cannot issue ${totalQty} ${partRow.unit} of "${partRow.name}". Only ${partRow.quantity_on_hand} available.`
+          );
+        }
+      }
+    }
 
     // 2. Check if a report already exists for this work order to prevent unique constraint violation
     const { data: existingReport } = await supabase
@@ -1200,6 +1373,12 @@ export const supabaseService = {
   },
 
   closeWorkOrder: async (id: number, userId: number, notes?: string): Promise<any> => {
+    const { data: existingWo } = await supabase
+      .from('work_orders')
+      .select('status')
+      .eq('id', id)
+      .maybeSingle();
+
     const { data: wo, error } = await supabase
       .from('work_orders')
       .update({
@@ -1214,7 +1393,7 @@ export const supabaseService = {
 
     await supabase.from('work_order_status_history').insert({
       work_order_id: id,
-      from_status: 'completed',
+      from_status: existingWo?.status || 'approved',
       to_status: 'closed',
       changed_by_id: userId,
       notes: notes || 'Work order officially closed and archived',
@@ -2231,8 +2410,8 @@ export const supabaseService = {
       };
     });
 
-    // Managers only oversee issues involving Site Engineers (reports targeting Managers are confidential to Admins)
-    if (filters?.forRole === 'manager') {
+    // Managers & Site Engineers only view issues involving Site Engineers (reports targeting Managers remain confidential to Admins)
+    if (filters?.forRole === 'manager' || filters?.forRole === 'site_engineer') {
       mapped = mapped.filter((r) => r.reported_user_role === 'site_engineer');
     }
 
@@ -2309,6 +2488,10 @@ export const supabaseService = {
       .select('id, full_name, email, role, employee_id, department')
       .eq('id', data.reporter_id)
       .maybeSingle();
+
+    if (!reporter || !['employee', 'technician'].includes(reporter.role)) {
+      throw new Error('Only Field Employees and Technicians can submit issue reports.');
+    }
 
     const year = new Date().getFullYear();
     const { count } = await supabase.from('issue_reports').select('*', { count: 'exact', head: true });
@@ -2419,6 +2602,15 @@ export const supabaseService = {
       throw new Error('Invalid issue report status.');
     }
 
+    const { data: actor } = await supabase
+      .from('users')
+      .select('id, full_name, email, role')
+      .eq('id', resolvedById)
+      .maybeSingle();
+    if (!actor || !['admin', 'manager'].includes(actor.role)) {
+      throw new Error('Only Operations Managers and System Administrators can update issue report status.');
+    }
+
     const isClosedState = status === 'resolved' || status === 'dismissed';
     const { data: updated, error } = await supabase
       .from('issue_reports')
@@ -2436,7 +2628,6 @@ export const supabaseService = {
     if (error) throw error;
 
     try {
-      const { data: actor } = await supabase.from('users').select('full_name, email, role').eq('id', resolvedById).maybeSingle();
       await supabase.from('notifications').insert({
         user_id: updated.reporter_id,
         title: `Issue Report ${updated.report_code} Updated`,

@@ -112,7 +112,10 @@ export function exportReportToExcel(
     return formattedObj;
   });
 
-  const worksheet = XLSX.utils.json_to_sheet(formattedRows);
+  const worksheet =
+    formattedRows.length > 0
+      ? XLSX.utils.json_to_sheet(formattedRows)
+      : XLSX.utils.aoa_to_sheet([columns.map((col) => col.header)]);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Report');
 

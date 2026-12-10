@@ -125,14 +125,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const markNotificationRead = async (id: number) => {
-    await api.markNotificationRead(id);
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n)));
+    try {
+      await api.markNotificationRead(id);
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n)));
+    } catch (err) {
+      console.error('Failed to mark notification read:', err);
+    }
   };
 
   const markAllNotificationsRead = async () => {
     if (!currentUser) return;
-    await api.markAllNotificationsRead(currentUser.id);
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
+    try {
+      await api.markAllNotificationsRead(currentUser.id);
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
+    } catch (err) {
+      console.error('Failed to mark all notifications read:', err);
+    }
   };
 
   const unreadNotifsCount = notifications.filter((n) => !n.is_read).length;

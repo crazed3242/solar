@@ -25,7 +25,6 @@ export const ReportsView: React.FC = () => {
   const [workOrders, setWorkOrders] = useState<any[]>([]);
   const [activities, setActivities] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
-  const [schedules, setSchedules] = useState<any[]>([]);
 
   // 12 Required Reports
   const reportTypes = [
@@ -46,18 +45,16 @@ export const ReportsView: React.FC = () => {
   const fetchAllData = async () => {
     setLoading(true);
     try {
-      const [repRes, woRes, actRes, auditRes, schedRes] = await Promise.all([
+      const [repRes, woRes, actRes, auditRes] = await Promise.all([
         api.getReportsData(),
         api.getWorkOrders(),
         api.getDailyActivity(),
         api.getAuditLogs({ limit: 100 }),
-        api.getSchedules(),
       ]);
       setReportData(repRes);
       setWorkOrders(woRes);
       setActivities(actRes.activities);
       setAuditLogs(auditRes);
-      setSchedules(schedRes);
     } catch (err) {
       console.error('Failed to load reports data:', err);
     } finally {
@@ -136,19 +133,23 @@ export const ReportsView: React.FC = () => {
         return {
           title: 'Preventive Maintenance Compliance Report',
           columns: [
-            { header: 'Schedule Title', dataKey: 'title' },
+            { header: 'Work Order', dataKey: 'work_order_code' },
             { header: 'Asset ID', dataKey: 'asset_id' },
             { header: 'Equipment Name', dataKey: 'equipment_name' },
-            { header: 'Frequency', dataKey: 'interval_type' },
-            { header: 'Last Performed', dataKey: 'last_run_date' },
-            { header: 'Next Due Date', dataKey: 'next_due_date' },
-            { header: 'Assigned Tech', dataKey: 'default_technician_name' },
+            { header: 'Section', dataKey: 'plant_section' },
+            { header: 'Scheduled Date', dataKey: 'scheduled_date' },
+            { header: 'Due Date', dataKey: 'due_date' },
+            { header: 'Assigned Worker', dataKey: 'technician_name' },
+            { header: 'Status', dataKey: 'status' },
           ],
-          rows: schedules.map((s) => ({
-            ...s,
-            default_technician_name: s.default_technician_name || 'Unassigned',
-            last_run_date: s.last_run_date || 'Initial Cycle',
-          })),
+          rows: workOrders
+            .filter((w) => w.type === 'preventive')
+            .map((w) => ({
+              ...w,
+              technician_name: w.technician_name || 'Unassigned',
+              scheduled_date: w.scheduled_date || '—',
+              due_date: w.due_date || '—',
+            })),
         };
 
       case 'repair_history':
@@ -247,20 +248,20 @@ export const ReportsView: React.FC = () => {
 
       case 'overdue_maint':
         return {
-          title: 'Overdue Preventive Maintenance & Critical Backlog Report',
+          title: 'Overdue Work Orders & Critical Backlog Report',
           columns: [
-            { header: 'Schedule Title', dataKey: 'title' },
+            { header: 'Work Order', dataKey: 'work_order_code' },
             { header: 'Asset ID', dataKey: 'asset_id' },
             { header: 'Equipment Name', dataKey: 'equipment_name' },
-            { header: 'Due Date', dataKey: 'next_due_date' },
-            { header: 'Assigned Tech', dataKey: 'default_technician_name' },
+            { header: 'Due Date', dataKey: 'due_date' },
+            { header: 'Assigned Worker', dataKey: 'technician_name' },
             { header: 'Status', dataKey: 'status_label' },
           ],
-          rows: schedules
-            .filter((s) => s.next_due_date < today)
-            .map((s) => ({
-              ...s,
-              default_technician_name: s.default_technician_name || 'Unassigned',
+          rows: workOrders
+            .filter((w) => w.due_date && w.due_date < today && !['approved', 'closed', 'cancelled'].includes(w.status))
+            .map((w) => ({
+              ...w,
+              technician_name: w.technician_name || 'Unassigned',
               status_label: 'OVERDUE',
             })),
         };
@@ -345,13 +346,17 @@ export const ReportsView: React.FC = () => {
           </button>
           <button
             onClick={handleExportPDF}
-            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs"
+            disabled={loading || payload.rows.length === 0}
+            title={payload.rows.length === 0 ? 'No records available to export' : 'Export report to PDF'}
+            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-100 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
           >
             <FileDown className="w-4 h-4 text-rose-400" /> Export PDF
           </button>
           <button
             onClick={handleExportExcel}
-            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs"
+            disabled={loading || payload.rows.length === 0}
+            title={payload.rows.length === 0 ? 'No records available to export' : 'Export report to Excel'}
+            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-100 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
           >
             <FileDown className="w-4 h-4 text-emerald-400" /> Export Excel
           </button>
