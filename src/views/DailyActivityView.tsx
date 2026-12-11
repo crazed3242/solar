@@ -1,32 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import {
-  CalendarDays,
   Clock,
   User,
-  Wrench,
-  Cpu,
   Package,
   Image as ImageIcon,
   CheckCircle2,
   FileDown,
   Filter,
   RefreshCw,
-  Search,
-  Eye,
   ArrowRight,
-  X
+  X,
 } from 'lucide-react';
 import { DailyActivityItem, User as UserType, Equipment, isEmployeeRole } from '../types';
 import { api } from '../services/api';
-import { formatPHTDate, formatCurrency, getStatusBadge } from '../utils/formatters';
+import { formatPHTDate, formatPHTDateTime, formatCurrency, getStatusBadge, getPHTDateString } from '../utils/formatters';
 import { exportReportToPDF, exportReportToExcel } from '../utils/exportUtils';
 import { useAuth } from '../context/AuthContext';
 
 interface DailyActivityViewProps {
   onSelectWorkOrder?: (woId: number) => void;
+  refreshKey?: number;
 }
 
-export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWorkOrder }) => {
+export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWorkOrder, refreshKey }) => {
   const { currentUser } = useAuth();
   const isAdmin =
     currentUser?.role === 'admin' || currentUser?.role === 'manager' || currentUser?.role === 'site_engineer';
@@ -40,14 +36,12 @@ export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWo
   const [selectedType, setSelectedType] = useState<string>('all');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
 
-  // Enforce tech filter for non-admin
   useEffect(() => {
     if (!isAdmin && currentUser) {
       setSelectedTechId(String(currentUser.id));
     }
   }, [isAdmin, currentUser]);
 
-  // Data
   const [activities, setActivities] = useState<DailyActivityItem[]>([]);
   const [summary, setSummary] = useState<{
     totalRecords: number;
@@ -61,11 +55,11 @@ export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWo
   const [loading, setLoading] = useState<boolean>(true);
   const [previewPhoto, setPreviewPhoto] = useState<{ src: string; name: string; category: string } | null>(null);
 
-  // Quick Date Setters
+  const todayPht = getPHTDateString(0);
+  const yesterdayPht = getPHTDateString(1);
+
   const setQuickDate = (daysAgo: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() - daysAgo);
-    setSelectedDate(d.toISOString().split('T')[0]);
+    setSelectedDate(getPHTDateString(daysAgo));
   };
 
   useEffect(() => {
@@ -102,9 +96,8 @@ export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWo
 
   useEffect(() => {
     fetchActivities();
-  }, [selectedDate, selectedTechId, selectedEquipId, selectedType, selectedStatus]);
+  }, [selectedDate, selectedTechId, selectedEquipId, selectedType, selectedStatus, refreshKey]);
 
-  // Export handlers
   const handleExportPDF = () => {
     const columns = [
       { header: 'Technician', dataKey: 'technician_name' },
@@ -149,28 +142,23 @@ export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWo
 
   return (
     <div className="space-y-6">
-      {/* Header & Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E6E4DD] dark:border-[#302E2A]">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold text-slate-100 tracking-tight">
-              {isAdmin ? 'Daily Maintenance Activity Monitoring' : 'My Daily Maintenance Activity Log'}
-            </h2>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/10 text-amber-400 border border-amber-500/30 font-bold">
-              {isAdmin ? 'Section 5 Standard' : 'Technician Field Terminal'}
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#191815] dark:text-[#F3F1EB] tracking-tight">
+            {isAdmin ? 'Daily Maintenance Activity' : 'My Daily Activity Log'}
+          </h1>
+          <p className="text-sm text-[#5C5A54] dark:text-[#B4AFA6] mt-1">
             {isAdmin
-              ? 'Determine exactly who performed maintenance on any date, equipment repaired, parts consumed, and approval status.'
+              ? 'Review who performed maintenance on any date, equipment serviced, parts consumed, and sign-off status.'
               : 'Review your logged maintenance actions, submitted work order reports, labor hours, and sign-offs.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={fetchActivities}
-            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+            className="p-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#5C5A54] dark:text-[#B4AFA6] hover:text-[#191815] dark:hover:text-[#F3F1EB] border border-[#DFDDD5] dark:border-[#3A3731] transition-colors cursor-pointer"
             title="Refresh"
           >
             <RefreshCw className="w-4 h-4" />
@@ -179,44 +167,54 @@ export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWo
             onClick={handleExportPDF}
             disabled={loading || activities.length === 0}
             title={activities.length === 0 ? 'No activity records to export' : 'Export activity log to PDF'}
-            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3.5 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] disabled:opacity-40 disabled:cursor-not-allowed text-[#191815] dark:text-[#F3F1EB] border border-[#DFDDD5] dark:border-[#3A3731] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <FileDown className="w-3.5 h-3.5 text-rose-400" /> Export PDF
+            <FileDown className="w-3.5 h-3.5 text-[#B42318] dark:text-[#FCA5A5]" /> Export PDF
           </button>
           <button
             onClick={handleExportExcel}
             disabled={loading || activities.length === 0}
             title={activities.length === 0 ? 'No activity records to export' : 'Export activity log to Excel'}
-            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3.5 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] disabled:opacity-40 disabled:cursor-not-allowed text-[#191815] dark:text-[#F3F1EB] border border-[#DFDDD5] dark:border-[#3A3731] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <FileDown className="w-3.5 h-3.5 text-emerald-400" /> Export Excel
+            <FileDown className="w-3.5 h-3.5 text-[#156B3E] dark:text-[#6EE7A8]" /> Export Excel
           </button>
         </div>
       </div>
 
       {/* Filter Bar */}
-      <div className="p-4 rounded-2xl bg-slate-850 border border-slate-800 space-y-3">
+      <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] space-y-4 shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-            <Filter className="w-3.5 h-3.5 text-amber-400" /> Date Selection (PHT):
+          <span className="text-xs font-medium text-[#5C5A54] dark:text-[#B4AFA6] flex items-center gap-1.5 mr-1">
+            <Filter className="w-3.5 h-3.5 text-[#85827A] dark:text-[#8C877E]" /> Date (PHT):
           </span>
           <button
             onClick={() => setSelectedDate('')}
-            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
-              selectedDate === '' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-400 hover:text-white'
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              selectedDate === ''
+                ? 'bg-[#191815] dark:bg-[#F3F1EB] text-white dark:text-[#191815]'
+                : 'bg-[#F4F3EF] dark:bg-[#282623] text-[#5C5A54] dark:text-[#B4AFA6] hover:text-[#191815] dark:hover:text-[#F3F1EB]'
             }`}
           >
             All Dates
           </button>
           <button
             onClick={() => setQuickDate(0)}
-            className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium"
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              selectedDate === todayPht
+                ? 'bg-[#191815] dark:bg-[#F3F1EB] text-white dark:text-[#191815]'
+                : 'bg-[#F4F3EF] dark:bg-[#282623] hover:bg-[#EAE8E1] dark:hover:bg-[#2E2C28] text-[#191815] dark:text-[#F3F1EB]'
+            }`}
           >
             Today
           </button>
           <button
             onClick={() => setQuickDate(1)}
-            className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium"
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              selectedDate === yesterdayPht
+                ? 'bg-[#191815] dark:bg-[#F3F1EB] text-white dark:text-[#191815]'
+                : 'bg-[#F4F3EF] dark:bg-[#282623] hover:bg-[#EAE8E1] dark:hover:bg-[#2E2C28] text-[#191815] dark:text-[#F3F1EB]'
+            }`}
           >
             Yesterday
           </button>
@@ -224,18 +222,18 @@ export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWo
             type="date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
-            className="px-3 py-1 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs font-mono"
+            className="px-3 py-1.5 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] text-xs font-mono focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-800 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-3 border-t border-[#EFECE6] dark:border-[#2A2824] text-xs">
           {isAdmin ? (
             <div>
-              <label className="block text-[10px] font-mono text-slate-400 mb-1">Technician</label>
+              <label className="block text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] mb-1">Technician</label>
               <select
                 value={selectedTechId}
                 onChange={(e) => setSelectedTechId(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200"
+                className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
               >
                 <option value="all">All Technicians</option>
                 {technicians.map((t) => (
@@ -247,19 +245,19 @@ export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWo
             </div>
           ) : (
             <div>
-              <label className="block text-[10px] font-mono text-slate-400 mb-1">Technician (Self)</label>
-              <div className="px-2.5 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-slate-200 font-mono text-xs truncate">
+              <label className="block text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] mb-1">Technician (Self)</label>
+              <div className="px-3 py-2 bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#E6E4DD] dark:border-[#302E2A] rounded-lg text-[#191815] dark:text-[#F3F1EB] font-mono text-xs truncate">
                 {currentUser?.full_name} ({currentUser?.employee_id})
               </div>
             </div>
           )}
 
           <div>
-            <label className="block text-[10px] font-mono text-slate-400 mb-1">Equipment Asset</label>
+            <label className="block text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] mb-1">Equipment Asset</label>
             <select
               value={selectedEquipId}
               onChange={(e) => setSelectedEquipId(e.target.value)}
-              className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200"
+              className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
             >
               <option value="all">All Equipment</option>
               {equipmentList.map((eq) => (
@@ -271,11 +269,11 @@ export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWo
           </div>
 
           <div>
-            <label className="block text-[10px] font-mono text-slate-400 mb-1">Maintenance Type</label>
+            <label className="block text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] mb-1">Maintenance Type</label>
             <select
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
-              className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200"
+              className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
             >
               <option value="all">All Types</option>
               <option value="corrective">Corrective</option>
@@ -284,11 +282,11 @@ export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWo
           </div>
 
           <div>
-            <label className="block text-[10px] font-mono text-slate-400 mb-1">Approval Status</label>
+            <label className="block text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] mb-1">Approval Status</label>
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
-              className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200"
+              className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
             >
               <option value="all">All Statuses</option>
               <option value="approved">Approved & Completed</option>
@@ -301,145 +299,148 @@ export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWo
       </div>
 
       {/* Summary KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-4 rounded-xl bg-slate-850 border border-slate-800">
-          <span className="text-[10px] uppercase font-mono text-slate-400 block">Total Activity Logs</span>
-          <span className="text-2xl font-bold text-slate-100 mt-1 block">{summary.totalRecords}</span>
-          <span className="text-[10px] text-slate-500 font-mono mt-0.5 block">Recorded maintenance actions</span>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
+          <span className="text-xs font-medium text-[#5C5A54] dark:text-[#B4AFA6] block">Total Activity Logs</span>
+          <span className="font-serif text-3xl font-semibold text-[#191815] dark:text-[#F3F1EB] mt-1.5 block tabular-nums">{summary.totalRecords}</span>
+          <span className="text-xs text-[#85827A] dark:text-[#8C877E] mt-1 block">Recorded maintenance actions</span>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-850 border border-slate-800">
-          <span className="text-[10px] uppercase font-mono text-slate-400 block">Total Labor Hours</span>
-          <span className="text-2xl font-bold text-amber-400 mt-1 block">{summary.totalLaborHours} hrs</span>
-          <span className="text-[10px] text-slate-500 font-mono mt-0.5 block">Man-hours on chosen period</span>
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
+          <span className="text-xs font-medium text-[#5C5A54] dark:text-[#B4AFA6] block">Total Labor Hours</span>
+          <span className="font-serif text-3xl font-semibold text-[#191815] dark:text-[#F3F1EB] mt-1.5 block tabular-nums">{summary.totalLaborHours} hrs</span>
+          <span className="text-xs text-[#85827A] dark:text-[#8C877E] mt-1 block">Man-hours on chosen period</span>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-850 border border-slate-800">
-          <span className="text-[10px] uppercase font-mono text-slate-400 block">Formally Approved</span>
-          <span className="text-2xl font-bold text-emerald-400 mt-1 block">{summary.completedCount}</span>
-          <span className="text-[10px] text-slate-500 font-mono mt-0.5 block">Signed off by Plant Admin</span>
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
+          <span className="text-xs font-medium text-[#5C5A54] dark:text-[#B4AFA6] block">Formally Approved</span>
+          <span className="font-serif text-3xl font-semibold text-[#156B3E] dark:text-[#6EE7A8] mt-1.5 block tabular-nums">{summary.completedCount}</span>
+          <span className="text-xs text-[#85827A] dark:text-[#8C877E] mt-1 block">Signed off by Plant Admin</span>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-850 border border-slate-800">
-          <span className="text-[10px] uppercase font-mono text-slate-400 block">Awaiting Review</span>
-          <span className="text-2xl font-bold text-orange-400 mt-1 block">{summary.pendingReviewCount}</span>
-          <span className="text-[10px] text-slate-500 font-mono mt-0.5 block">Submitted reports in queue</span>
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
+          <span className="text-xs font-medium text-[#5C5A54] dark:text-[#B4AFA6] block">Awaiting Review</span>
+          <span className="font-serif text-3xl font-semibold text-[#9A4E0B] dark:text-[#F6B966] mt-1.5 block tabular-nums">{summary.pendingReviewCount}</span>
+          <span className="text-xs text-[#85827A] dark:text-[#8C877E] mt-1 block">Submitted reports in queue</span>
         </div>
       </div>
 
-      {/* Daily Activity Record Feed */}
+      {/* Daily Activity Feed */}
       <div className="space-y-4">
         {loading ? (
-          <div className="p-12 text-center text-slate-400 text-xs">
-            <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-amber-400" />
+          <div className="py-12 text-center text-[#85827A] dark:text-[#8C877E] text-sm">
+            <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-[#191815] dark:text-[#F3F1EB]" />
             Loading maintenance activity records...
           </div>
         ) : activities.length === 0 ? (
-          <div className="p-12 rounded-2xl bg-slate-850 border border-dashed border-slate-800 text-center text-slate-500 text-xs">
+          <div className="p-14 rounded-2xl bg-white dark:bg-[#22211E] border border-dashed border-[#DFDDD5] dark:border-[#3A3731] text-center text-[#85827A] dark:text-[#8C877E] text-sm">
             No maintenance activities recorded yet. When field technicians complete and submit work order reports, their daily activity timeline will appear here.
           </div>
         ) : (
           activities.map((act) => {
             const statusBadge = getStatusBadge(act.work_order_status);
             return (
-              <div
+              <article
                 key={act.report_id}
-                className="p-5 rounded-2xl bg-slate-850 border border-slate-800 hover:border-slate-700 transition-all space-y-4 shadow-sm"
+                className="p-6 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] space-y-5"
               >
-                {/* Top Row: Tech info + WO Code + Badges */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+                {/* Top Row */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EFECE6] dark:border-[#2A2824]">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 flex items-center justify-center font-bold text-sm">
-                      <User className="w-5 h-5" />
+                    <div className="w-10 h-10 rounded-full bg-[#F4F3EF] dark:bg-[#282623] border border-[#E2E0D8] dark:border-[#36342F] text-[#5C5A54] dark:text-[#B4AFA6] flex items-center justify-center shrink-0">
+                      <User className="w-4 h-4" />
                     </div>
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-100 text-sm">{act.technician_name}</span>
-                        <span className="text-xs font-mono text-slate-400">({act.technician_employee_id})</span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-[#191815] dark:text-[#F3F1EB] text-sm">{act.technician_name}</span>
+                        <span className="text-xs font-mono text-[#85827A] dark:text-[#8C877E]">{act.technician_employee_id}</span>
                       </div>
-                      <div className="text-[11px] text-slate-400 font-mono flex items-center gap-2 mt-0.5">
-                        <Clock className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Date: <strong className="text-slate-200">{formatPHTDate(act.work_date)}</strong></span>
-                        <span>•</span>
-                        <span>{act.start_time} - {act.end_time} ({act.total_labor_hours} hrs)</span>
+                      <div className="text-xs text-[#85827A] dark:text-[#8C877E] font-mono tabular-nums flex items-center gap-2 mt-0.5 flex-wrap">
+                        <Clock className="w-3.5 h-3.5 text-[#85827A] dark:text-[#8C877E]" />
+                        <span className="text-[#5C5A54] dark:text-[#B4AFA6] font-medium">{formatPHTDate(act.work_date)}</span>
+                        <span>·</span>
+                        <span>{act.start_time} – {act.end_time} ({act.total_labor_hours} hrs)</span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 font-mono">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <button
                       onClick={() => onSelectWorkOrder && onSelectWorkOrder(act.work_order_id)}
-                      className="text-amber-400 font-bold hover:underline text-xs"
+                      className="font-mono text-xs font-semibold text-[#B45309] dark:text-[#F5B041] hover:underline cursor-pointer"
                     >
                       {act.work_order_code}
                     </button>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                      act.maintenance_type === 'corrective' ? 'bg-rose-500/20 text-rose-400' : 'bg-blue-500/20 text-blue-400'
-                    }`}>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-medium capitalize ${
+                        act.maintenance_type === 'corrective'
+                          ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5]'
+                          : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD]'
+                      }`}
+                    >
                       {act.maintenance_type}
                     </span>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
+                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
                       {statusBadge.label}
                     </span>
                   </div>
                 </div>
 
-                {/* Equipment Repaired & Location */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                  <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 font-mono">
-                    <div className="text-[10px] uppercase text-slate-400">Equipment Repaired / Inspected:</div>
-                    <div className="text-slate-200 font-bold text-sm mt-0.5">{act.equipment_name}</div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
-                      Asset ID: <strong className="text-amber-400">{act.asset_id}</strong> • {act.plant_section}
+                {/* Equipment & Problem */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824]">
+                    <div className="text-[11px] font-medium text-[#85827A] dark:text-[#8C877E]">Equipment serviced</div>
+                    <div className="text-[#191815] dark:text-[#F3F1EB] font-semibold text-sm mt-1">{act.equipment_name}</div>
+                    <div className="text-xs text-[#5C5A54] dark:text-[#B4AFA6] font-mono mt-0.5">
+                      {act.asset_id} · {act.plant_section}
                     </div>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
-                    <div className="text-[10px] font-mono uppercase text-slate-400">Reported Problem / Symptoms:</div>
-                    <p className="text-slate-200 mt-0.5 text-xs line-clamp-2 leading-relaxed">
+                  <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824]">
+                    <div className="text-[11px] font-medium text-[#85827A] dark:text-[#8C877E]">Reported problem / symptoms</div>
+                    <p className="text-[#191815] dark:text-[#F3F1EB] mt-1 text-xs leading-relaxed line-clamp-2">
                       {act.identified_problem}
                     </p>
                   </div>
                 </div>
 
                 {/* Work Performed & Root Cause */}
-                <div className="space-y-2 text-xs">
+                <div className="space-y-3 text-xs">
                   <div>
-                    <span className="text-[10px] font-mono uppercase text-slate-400 block">
-                      Work Performed & Repair Procedures:
-                    </span>
-                    <div className="mt-1 p-3 rounded-xl bg-slate-900/80 border border-slate-800 font-mono text-[11px] text-slate-300 whitespace-pre-line leading-relaxed">
+                    <div className="text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] mb-1.5">
+                      Work performed & repair procedures
+                    </div>
+                    <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824] text-xs text-[#191815] dark:text-[#F3F1EB] whitespace-pre-line leading-relaxed">
                       {act.repair_procedures || act.actions_performed}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
                     <div>
-                      <span className="text-[10px] font-mono uppercase text-slate-400">Confirmed Root Cause:</span>
-                      <p className="text-slate-300 text-[11px] mt-0.5">{act.root_cause}</p>
+                      <span className="text-[11px] font-medium text-[#85827A] dark:text-[#8C877E]">Confirmed root cause</span>
+                      <p className="text-[#191815] dark:text-[#F3F1EB] text-xs mt-1 leading-relaxed">{act.root_cause}</p>
                     </div>
                     <div>
-                      <span className="text-[10px] font-mono uppercase text-slate-400">Final Result & Operational Status:</span>
-                      <p className="text-emerald-400 font-medium text-[11px] mt-0.5 flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> {act.final_result}
+                      <span className="text-[11px] font-medium text-[#85827A] dark:text-[#8C877E]">Final result & operational status</span>
+                      <p className="text-[#156B3E] dark:text-[#6EE7A8] font-medium text-xs mt-1 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> {act.final_result}
                       </p>
                     </div>
                   </div>
                 </div>
 
-                {/* Parts Used & Photos Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-800 text-xs">
-                  {/* Parts */}
+                {/* Parts Used & Photos */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-[#EFECE6] dark:border-[#2A2824] text-xs">
                   <div>
-                    <span className="text-[10px] font-mono uppercase text-slate-400 flex items-center gap-1 mb-1.5">
-                      <Package className="w-3.5 h-3.5 text-emerald-400" /> Parts / Materials Consumed:
+                    <span className="text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] flex items-center gap-1.5 mb-2">
+                      <Package className="w-3.5 h-3.5" /> Parts & materials consumed
                     </span>
                     {act.parts && act.parts.length > 0 ? (
-                      <div className="space-y-1 font-mono text-[11px]">
+                      <div className="space-y-1.5">
                         {act.parts.map((p, pIdx) => (
-                          <div key={pIdx} className="flex items-center justify-between p-1.5 rounded bg-slate-900/40 border border-slate-800">
-                            <span className="text-slate-300">{p.part_code} - {p.part_name}</span>
-                            <span className="text-emerald-400 font-bold">
+                          <div key={pIdx} className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824]">
+                            <span className="text-[#191815] dark:text-[#F3F1EB]">{p.part_code} · {p.part_name}</span>
+                            <span className="font-mono tabular-nums text-[#156B3E] dark:text-[#6EE7A8] font-medium">
                               {p.quantity_used} {p.unit}
                               {isAdmin && ` (${formatCurrency(p.total_cost)})`}
                             </span>
@@ -447,14 +448,13 @@ export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWo
                         ))}
                       </div>
                     ) : (
-                      <span className="text-slate-500 font-mono text-[11px]">No spare parts consumed for this task.</span>
+                      <span className="text-[#85827A] dark:text-[#8C877E]">No spare parts consumed for this task.</span>
                     )}
                   </div>
 
-                  {/* Photos */}
                   <div>
-                    <span className="text-[10px] font-mono uppercase text-slate-400 flex items-center gap-1 mb-1.5">
-                      <ImageIcon className="w-3.5 h-3.5 text-cyan-400" /> Verification Photos:
+                    <span className="text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] flex items-center gap-1.5 mb-2">
+                      <ImageIcon className="w-3.5 h-3.5" /> Verification photos
                     </span>
                     {act.attachments && act.attachments.length > 0 ? (
                       <div className="flex items-center gap-2 flex-wrap">
@@ -463,61 +463,66 @@ export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWo
                             key={att.id || idx}
                             type="button"
                             onClick={() => setPreviewPhoto({ src: att.file_data, name: att.file_name, category: att.file_category || 'photo' })}
-                            className="relative group rounded-lg overflow-hidden border border-slate-700 hover:border-cyan-400 bg-slate-950 w-24 h-16 shrink-0 transition-colors cursor-zoom-in"
+                            className="relative group rounded-lg overflow-hidden border border-[#DFDDD5] dark:border-[#3A3731] hover:border-[#191815] dark:hover:border-[#B4AFA6] bg-[#191815] w-24 h-16 shrink-0 transition-colors cursor-zoom-in"
                             title={`Click to enlarge ${att.file_name}`}
                           >
                             <img src={att.file_data} alt={att.file_name} className="w-full h-full object-cover" />
-                            <span className="absolute bottom-0 inset-x-0 bg-slate-950/80 text-[8px] text-center font-mono text-slate-300 truncate px-1">
+                            <span className="absolute bottom-0 inset-x-0 bg-[#191815]/75 text-[9px] text-center text-white truncate px-1 py-0.5 capitalize">
                               {(att.file_category || 'photo').replace('_', ' ')}
                             </span>
                           </button>
                         ))}
                       </div>
                     ) : (
-                      <span className="text-slate-500 font-mono text-[11px]">No photos attached.</span>
+                      <span className="text-[#85827A] dark:text-[#8C877E]">No photos attached.</span>
                     )}
                   </div>
                 </div>
 
-                {/* Footer Action Link */}
-                <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-[11px] font-mono">
-                  <span className="text-slate-500">
-                    Submission: {act.submitted_at}
+                {/* Footer */}
+                <div className="flex items-center justify-between pt-3 border-t border-[#EFECE6] dark:border-[#2A2824] text-xs">
+                  <span className="text-[#85827A] dark:text-[#8C877E] font-mono tabular-nums">
+                    Submitted: {formatPHTDateTime(act.submitted_at)}
                   </span>
                   <button
                     onClick={() => onSelectWorkOrder && onSelectWorkOrder(act.work_order_id)}
-                    className="text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1"
+                    className="text-[#191815] dark:text-[#F3F1EB] hover:text-[#B45309] dark:hover:text-[#F5B041] font-medium flex items-center gap-1 transition-colors cursor-pointer"
                   >
-                    Open Complete Work Order #{act.work_order_code} <ArrowRight className="w-3.5 h-3.5" />
+                    Open Work Order {act.work_order_code} <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              </div>
+              </article>
             );
           })
         )}
       </div>
 
+      {/* Photo Lightbox */}
       {previewPhoto && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#191815]/80 dark:bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setPreviewPhoto(null)}
         >
           <div
-            className="relative max-w-4xl w-full bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl"
+            className="relative max-w-4xl w-full bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] rounded-2xl overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-4 py-3 bg-slate-850 border-b border-slate-800 text-xs font-mono">
-              <div className="flex items-center gap-2">
-                <span className="uppercase font-bold text-amber-400">{previewPhoto.category.replace('_', ' ')}</span>
-                <span className="text-slate-400">•</span>
-                <span className="text-slate-200 truncate max-w-md">{previewPhoto.name}</span>
+            <div className="flex items-center justify-between px-5 py-3.5 bg-[#FAF9F6] dark:bg-[#1D1C19] border-b border-[#EFECE6] dark:border-[#2A2824] text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="capitalize font-semibold text-[#B45309] dark:text-[#F5B041]">{previewPhoto.category.replace('_', ' ')}</span>
+                <span className="text-[#85827A] dark:text-[#8C877E]">·</span>
+                <span className="text-[#191815] dark:text-[#F3F1EB] truncate">{previewPhoto.name}</span>
               </div>
-              <button type="button" onClick={() => setPreviewPhoto(null)} className="p-1 text-slate-400 hover:text-white">
+              <button
+                type="button"
+                onClick={() => setPreviewPhoto(null)}
+                className="p-1 rounded-lg text-[#5C5A54] dark:text-[#B4AFA6] hover:text-[#191815] dark:hover:text-[#F3F1EB] hover:bg-[#EFECE6] dark:hover:bg-[#2E2C28] cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 bg-slate-950 flex items-center justify-center max-h-[80vh]">
-              <img src={previewPhoto.src} alt={previewPhoto.name} className="max-w-full max-h-[72vh] object-contain rounded" />
+            <div className="p-4 bg-[#191815] flex items-center justify-center max-h-[80vh]">
+              <img src={previewPhoto.src} alt={previewPhoto.name} className="max-w-full max-h-[72vh] object-contain rounded-lg" />
             </div>
           </div>
         </div>

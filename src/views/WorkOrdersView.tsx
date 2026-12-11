@@ -1,15 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
   Plus,
-  Filter,
   Search,
-  Wrench,
   Clock,
-  User,
-  ShieldAlert,
-  Calendar,
-  AlertTriangle,
-  CheckCircle2,
   ChevronRight,
   RefreshCw,
   LayoutList,
@@ -17,7 +10,7 @@ import {
   Trash2,
   Users,
   UserPlus,
-  UserMinus
+  UserMinus,
 } from 'lucide-react';
 import { WorkOrder, isEmployeeRole, isSiteEngineerRole, isDispatcherRole } from '../types';
 import { api } from '../services/api';
@@ -132,38 +125,26 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
   };
 
   const kanbanColumns = [
-    { id: 'open', label: 'Open', color: 'border-slate-500' },
-    { id: 'assigned', label: 'Assigned', color: 'border-blue-500' },
-    { id: 'in_progress', label: 'In Progress', color: 'border-amber-500' },
-    { id: 'completed_pending_review', label: 'Pending Review', color: 'border-orange-500' },
-    { id: 'approved', label: 'Approved', color: 'border-emerald-500' },
+    { id: 'open', label: 'Open', dot: 'bg-[#85827A]' },
+    { id: 'assigned', label: 'Assigned', dot: 'bg-[#1E4E8C]' },
+    { id: 'in_progress', label: 'In Progress', dot: 'bg-[#B45309]' },
+    { id: 'completed_pending_review', label: 'Pending Review', dot: 'bg-[#C2410C]' },
+    { id: 'approved', label: 'Approved', dot: 'bg-[#156B3E]' },
   ];
 
   return (
     <div className="space-y-6">
       {/* Top Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E6E4DD] dark:border-[#302E2A]">
         <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-xl font-bold text-slate-100 tracking-tight">
-              {isSiteEngineer
-                ? 'Work Orders & Task Dispatch'
-                : isManager
-                  ? 'Live Work Monitor & Oversight'
-                  : 'Maintenance Work Orders & Crews'}
-            </h2>
-            {isSiteEngineer && (
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 font-bold">
-                Site Engineer Dispatch
-              </span>
-            )}
-            {isManager && (
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">
-                Manager Oversight
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#191815] dark:text-[#F3F1EB] tracking-tight">
+            {isSiteEngineer
+              ? 'Work Orders & Task Dispatch'
+              : isManager
+                ? 'Live Work Monitor & Oversight'
+                : 'Maintenance Work Orders & Crews'}
+          </h1>
+          <p className="text-sm text-[#5C5A54] dark:text-[#B4AFA6] mt-1">
             {isSiteEngineer
               ? 'Create, prioritize, and dispatch corrective & preventive work orders to solar field crews.'
               : isManager
@@ -172,19 +153,27 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {/* View toggle */}
-          <div className="flex items-center p-1 bg-slate-800 rounded-lg border border-slate-700">
+          <div className="flex items-center p-0.5 bg-[#EFECE6] dark:bg-[#2A2824] rounded-lg">
             <button
               onClick={() => setViewMode('table')}
-              className={`p-1.5 rounded-md ${viewMode === 'table' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'}`}
+              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                viewMode === 'table'
+                  ? 'bg-white dark:bg-[#22211E] text-[#191815] dark:text-[#F3F1EB] shadow-[0_1px_2px_rgba(25,24,21,0.06)]'
+                  : 'text-[#5C5A54] dark:text-[#B4AFA6] hover:text-[#191815] dark:hover:text-[#F3F1EB]'
+              }`}
               title="Table View"
             >
               <LayoutList className="w-4 h-4" />
             </button>
             <button
               onClick={() => setViewMode('kanban')}
-              className={`p-1.5 rounded-md ${viewMode === 'kanban' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'}`}
+              className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                viewMode === 'kanban'
+                  ? 'bg-white dark:bg-[#22211E] text-[#191815] dark:text-[#F3F1EB] shadow-[0_1px_2px_rgba(25,24,21,0.06)]'
+                  : 'text-[#5C5A54] dark:text-[#B4AFA6] hover:text-[#191815] dark:hover:text-[#F3F1EB]'
+              }`}
               title="Kanban Board View"
             >
               <Kanban className="w-4 h-4" />
@@ -193,7 +182,7 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
 
           <button
             onClick={fetchWorkOrders}
-            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+            className="p-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#5C5A54] dark:text-[#B4AFA6] hover:text-[#191815] dark:hover:text-[#F3F1EB] border border-[#DFDDD5] dark:border-[#3A3731] transition-colors cursor-pointer"
             title="Refresh"
           >
             <RefreshCw className="w-4 h-4" />
@@ -202,52 +191,45 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
           {canDispatch && (
             <button
               onClick={onCreateWorkOrder}
-              className={`px-3.5 py-2 rounded-lg font-bold text-xs flex items-center gap-1.5 shadow-md transition-all cursor-pointer ${
-                isSiteEngineer
-                  ? 'bg-indigo-500 hover:bg-indigo-400 text-white'
-                  : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30'
-              }`}
+              className="px-3.5 py-2 rounded-lg bg-[#191815] dark:bg-[#F3F1EB] hover:bg-[#2F2D28] dark:hover:bg-[#E2DFD7] text-white dark:text-[#191815] font-medium text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Plus className="w-4 h-4" /> {isSiteEngineer ? 'Create & Dispatch Work Order' : 'Create Work Order'}
+              <Plus className="w-3.5 h-3.5" /> {isSiteEngineer ? 'Create & Dispatch Work Order' : 'Create Work Order'}
             </button>
           )}
         </div>
       </div>
 
       {/* Filter Ribbon */}
-      <div className="p-4 rounded-2xl bg-slate-850 border border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          {/* Search */}
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
+            <Search className="w-3.5 h-3.5 text-[#85827A] dark:text-[#8C877E] absolute left-3 top-2.5" />
             <input
               type="text"
               placeholder="Search code, equipment..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs w-52 focus:outline-hidden focus:border-amber-500"
+              className="pl-8 pr-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] text-xs w-56 focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
             />
           </div>
 
-          {/* Type Filter */}
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            className="px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs"
+            className="px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] text-xs focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6] cursor-pointer"
           >
             <option value="all">All Types</option>
             <option value="corrective">Corrective</option>
             <option value="preventive">Preventive</option>
           </select>
 
-          {/* Status Filter */}
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs"
+            className="px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] text-xs focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6] cursor-pointer"
           >
             <option value="all">All Statuses</option>
-            <option value="unassigned">⚡ Open Area Requests (Broadcasted)</option>
+            <option value="unassigned">Open Area Requests (Broadcasted)</option>
             <option value="open">Open</option>
             <option value="assigned">Assigned</option>
             <option value="acknowledged">Acknowledged</option>
@@ -260,21 +242,21 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
           </select>
         </div>
 
-        <span className="text-slate-400 font-mono text-xs">
-          Showing <strong className="text-slate-100">{workOrders.length}</strong> work orders
+        <span className="text-[#85827A] dark:text-[#8C877E] text-xs tabular-nums">
+          Showing <strong className="text-[#191815] dark:text-[#F3F1EB]">{workOrders.length}</strong> work orders
         </span>
       </div>
 
       {feedback && (
         <div
-          className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+          className={`px-4 py-3 rounded-xl border text-sm flex items-center justify-between gap-3 ${
             feedback.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-              : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+              ? 'bg-[#EEF8F2] dark:bg-[#13291D] border-[#C5E8D4] dark:border-[#1F4A33] text-[#156B3E] dark:text-[#6EE7A8]'
+              : 'bg-[#FDF2F2] dark:bg-[#2D1616] border-[#F5C6C4] dark:border-[#522525] text-[#B42318] dark:text-[#FCA5A5]'
           }`}
         >
           <span>{feedback.message}</span>
-          <button onClick={() => setFeedback(null)} className="text-[11px] font-mono opacity-80 hover:opacity-100 cursor-pointer">
+          <button onClick={() => setFeedback(null)} className="text-xs font-medium underline underline-offset-2 cursor-pointer shrink-0">
             Dismiss
           </button>
         </div>
@@ -282,12 +264,12 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
 
       {/* Main Content: Table or Kanban */}
       {loading ? (
-        <div className="p-16 text-center text-slate-400 text-xs">
-          <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-amber-400" />
+        <div className="py-16 text-center text-[#85827A] dark:text-[#8C877E] text-sm">
+          <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-[#191815] dark:text-[#F3F1EB]" />
           Loading work orders...
         </div>
       ) : workOrders.length === 0 ? (
-        <div className="p-16 rounded-2xl bg-slate-850 border border-dashed border-slate-800 text-center text-slate-400 text-xs space-y-3">
+        <div className="p-14 rounded-2xl bg-white dark:bg-[#22211E] border border-dashed border-[#DFDDD5] dark:border-[#3A3731] text-center text-[#5C5A54] dark:text-[#B4AFA6] text-sm space-y-3">
           {statusFilter !== 'all' || typeFilter !== 'all' || search.trim() !== '' ? (
             <>
               <p>No work orders match your current search or filter selection.</p>
@@ -298,7 +280,7 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                   setTypeFilter('all');
                   setSearch('');
                 }}
-                className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 font-semibold text-xs cursor-pointer"
+                className="px-3.5 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#191815] dark:text-[#F3F1EB] border border-[#DFDDD5] dark:border-[#3A3731] font-medium text-xs cursor-pointer"
               >
                 Clear Filters
               </button>
@@ -306,8 +288,8 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
           ) : canDispatch ? (
             <p>
               No work orders in the system yet. Click{' '}
-              <strong className="text-amber-400 font-semibold">
-                {isSiteEngineer ? '+ Create & Dispatch Work Order' : '+ Create Work Order'}
+              <strong className="text-[#191815] dark:text-[#F3F1EB] font-semibold">
+                {isSiteEngineer ? 'Create & Dispatch Work Order' : 'Create Work Order'}
               </strong>{' '}
               above to log your first maintenance job.
             </p>
@@ -316,21 +298,21 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
           )}
         </div>
       ) : viewMode === 'table' ? (
-        <div className="overflow-x-auto rounded-2xl bg-slate-850 border border-slate-800 shadow-sm">
+        <div className="overflow-x-auto rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-900/80 text-[10px] uppercase font-mono text-slate-400 border-b border-slate-800">
+            <thead className="bg-[#FAF9F6] dark:bg-[#1D1C19] text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] border-b border-[#EFECE6] dark:border-[#2A2824]">
               <tr>
-                <th className="p-3.5">Code</th>
-                <th className="p-3.5">Type & Priority</th>
-                <th className="p-3.5">Target Solar Asset</th>
-                <th className="p-3.5">Problem / Scope</th>
-                <th className="p-3.5">Assigned Tech</th>
-                <th className="p-3.5">Status</th>
-                <th className="p-3.5">Due Date</th>
-                <th className="p-3.5 text-right">Action</th>
+                <th className="px-4 py-3">Code</th>
+                <th className="px-4 py-3">Type & Priority</th>
+                <th className="px-4 py-3">Target Solar Asset</th>
+                <th className="px-4 py-3">Problem / Scope</th>
+                <th className="px-4 py-3">Assigned Tech</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Due Date</th>
+                <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/80">
+            <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2A2824]">
               {workOrders.map((wo) => {
                 const statusBadge = getStatusBadge(wo.status);
                 const priorityBadge = getPriorityBadge(wo.priority);
@@ -339,65 +321,67 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                   <tr
                     key={wo.id}
                     onClick={() => onSelectWorkOrder(wo.id)}
-                    className="hover:bg-slate-800/50 transition-colors cursor-pointer group"
+                    className="hover:bg-[#FAF9F6] dark:hover:bg-[#282623] transition-colors cursor-pointer group"
                   >
-                    <td className="p-3.5 font-mono text-amber-400 font-bold group-hover:underline">
+                    <td className="px-4 py-3.5 font-mono text-[#B45309] dark:text-[#F5B041] font-medium group-hover:underline whitespace-nowrap">
                       {wo.work_order_code}
                     </td>
 
-                    <td className="p-3.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                          wo.type === 'corrective' ? 'bg-rose-500/20 text-rose-400' : 'bg-blue-500/20 text-blue-400'
-                        }`}>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-medium capitalize ${
+                            wo.type === 'corrective'
+                              ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5]'
+                              : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD]'
+                          }`}
+                        >
                           {wo.type}
                         </span>
-                        <span className={`inline-flex items-center gap-1 text-[10px] font-mono ${priorityBadge.text}`}>
+                        <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${priorityBadge.text}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${priorityBadge.dot}`} />
                           {priorityBadge.label}
                         </span>
                       </div>
                     </td>
 
-                    <td className="p-3.5">
-                      <div className="font-semibold text-slate-200">{wo.equipment_name}</div>
-                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                        {wo.asset_id} • {wo.plant_section}
+                    <td className="px-4 py-3.5">
+                      <div className="font-medium text-[#191815] dark:text-[#F3F1EB]">{wo.equipment_name}</div>
+                      <div className="text-[11px] text-[#85827A] dark:text-[#8C877E] font-mono mt-0.5">
+                        {wo.asset_id} · {wo.plant_section}
                       </div>
                     </td>
 
-                    <td className="p-3.5 max-w-xs">
-                      <p className="text-slate-300 line-clamp-1 text-xs">
-                        {wo.problem_description}
-                      </p>
+                    <td className="px-4 py-3.5 max-w-xs">
+                      <p className="text-[#5C5A54] dark:text-[#B4AFA6] line-clamp-1">{wo.problem_description}</p>
                     </td>
 
-                    <td className="p-3.5 font-mono">
+                    <td className="px-4 py-3.5">
                       {wo.technician_name ? (
-                        <div className="space-y-0.5">
-                          <span className="text-slate-200 font-medium block">{wo.technician_name}</span>
+                        <div className="space-y-1">
+                          <span className="text-[#191815] dark:text-[#F3F1EB] font-medium block">{wo.technician_name}</span>
                           {wo.collaborators && wo.collaborators.length > 0 && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-semibold">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD] border border-[#C9DDFB] dark:border-[#243D63]">
                               <Users className="w-3 h-3" /> +{wo.collaborators.length} crew
                             </span>
                           )}
                         </div>
                       ) : (
-                        <span className="text-slate-500 italic">Unassigned</span>
+                        <span className="text-[#85827A] dark:text-[#8C877E] italic">Unassigned</span>
                       )}
                     </td>
 
-                    <td className="p-3.5">
-                      <span className={`px-2 py-0.5 rounded text-[11px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
                         {statusBadge.label}
                       </span>
                     </td>
 
-                    <td className="p-3.5 font-mono text-slate-400 text-[11px]">
+                    <td className="px-4 py-3.5 font-mono tabular-nums text-[#5C5A54] dark:text-[#B4AFA6] whitespace-nowrap">
                       {formatPHTDate(wo.due_date)}
                     </td>
 
-                    <td className="p-3.5 text-right font-mono">
+                    <td className="px-4 py-3.5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-2">
                         {isEmployee &&
                         !['approved', 'closed', 'cancelled'].includes(wo.status) &&
@@ -405,7 +389,7 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                           <button
                             disabled={acceptingId === wo.id}
                             onClick={(e) => handleAcceptWorkOrder(e, wo)}
-                            className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-[11px] shadow-xs transition-colors cursor-pointer"
+                            className="px-2.5 py-1 rounded-md bg-[#191815] dark:bg-[#F3F1EB] hover:bg-[#2F2D28] dark:hover:bg-[#E2DFD7] disabled:opacity-50 text-white dark:text-[#191815] font-medium text-xs transition-colors cursor-pointer"
                           >
                             {acceptingId === wo.id ? 'Accepting...' : 'Accept'}
                           </button>
@@ -417,7 +401,7 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                           ['assigned', 'acknowledged', 'in_progress', 'on_hold'].includes(wo.status) ? (
                           <button
                             onClick={(e) => handleJoinCrew(e, wo)}
-                            className="px-2.5 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            className="px-2.5 py-1 rounded-md bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#191815] dark:text-[#F3F1EB] border border-[#DFDDD5] dark:border-[#3A3731] font-medium text-xs inline-flex items-center gap-1 transition-colors cursor-pointer"
                           >
                             <UserPlus className="w-3 h-3" /> Join Crew
                           </button>
@@ -428,22 +412,22 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                           ['assigned', 'acknowledged', 'in_progress', 'on_hold'].includes(wo.status) ? (
                           <button
                             onClick={(e) => handleLeaveCrew(e, wo)}
-                            className="px-2.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 font-bold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            className="px-2.5 py-1 rounded-md bg-[#FDF2F2] dark:bg-[#2D1616] hover:bg-[#FCE4E4] dark:hover:bg-[#3A1B1B] text-[#B42318] dark:text-[#FCA5A5] border border-[#F5C6C4] dark:border-[#522525] font-medium text-xs inline-flex items-center gap-1 transition-colors cursor-pointer"
                           >
                             <UserMinus className="w-3 h-3" /> Leave Crew
                           </button>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-xs text-amber-400 group-hover:text-amber-300">
+                          <span className="inline-flex items-center gap-0.5 text-xs font-medium text-[#5C5A54] dark:text-[#B4AFA6] group-hover:text-[#191815] dark:group-hover:text-[#F3F1EB]">
                             Open <ChevronRight className="w-3.5 h-3.5" />
                           </span>
                         )}
 
-                        {isAdmin && (
-                          confirmDeleteId === wo.id ? (
+                        {isAdmin &&
+                          (confirmDeleteId === wo.id ? (
                             <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                               <button
                                 onClick={(e) => handleDeleteWorkOrder(e, wo)}
-                                className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-[10px] cursor-pointer"
+                                className="px-2 py-1 rounded-md bg-[#B42318] hover:bg-[#991B1B] text-white font-medium text-[11px] cursor-pointer"
                               >
                                 Confirm
                               </button>
@@ -452,7 +436,7 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                                   e.stopPropagation();
                                   setConfirmDeleteId(null);
                                 }}
-                                className="px-2 py-1 rounded bg-slate-800 text-slate-300 text-[10px] cursor-pointer"
+                                className="px-2 py-1 rounded-md bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#5C5A54] dark:text-[#B4AFA6] text-[11px] cursor-pointer"
                               >
                                 No
                               </button>
@@ -464,12 +448,11 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                                 setConfirmDeleteId(wo.id);
                               }}
                               title="Delete Work Order"
-                              className="p-1.5 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-md text-[#85827A] dark:text-[#8C877E] hover:text-[#B42318] dark:hover:text-[#FCA5A5] hover:bg-[#FDF2F2] dark:hover:bg-[#3A1B1B] transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
-                          )
-                        )}
+                          ))}
                       </div>
                     </td>
                   </tr>
@@ -492,10 +475,13 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
             });
 
             return (
-              <div key={col.id} className="p-3 rounded-2xl bg-slate-850 border border-slate-800 space-y-2.5">
-                <div className={`flex items-center justify-between pb-2 border-b-2 ${col.color}`}>
-                  <span className="font-bold text-xs text-slate-200">{col.label}</span>
-                  <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-slate-800 text-slate-400">
+              <div key={col.id} className="p-3 rounded-2xl bg-[#F3F2EE] dark:bg-[#191815] border border-[#E6E4DD] dark:border-[#302E2A] space-y-2.5">
+                <div className="flex items-center justify-between px-1 pb-1.5 border-b border-[#E2E0D8] dark:border-[#36342F]">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2 h-2 rounded-full ${col.dot}`} />
+                    <span className="font-semibold text-xs text-[#191815] dark:text-[#F3F1EB]">{col.label}</span>
+                  </div>
+                  <span className="text-[11px] font-mono tabular-nums text-[#85827A] dark:text-[#8C877E]">
                     {items.length}
                   </span>
                 </div>
@@ -505,28 +491,28 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                     <div
                       key={wo.id}
                       onClick={() => onSelectWorkOrder(wo.id)}
-                      className="p-3 rounded-xl bg-slate-900 border border-slate-750 hover:border-amber-500/50 transition-all cursor-pointer space-y-2 text-xs shadow-xs"
+                      className="p-3.5 rounded-xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] hover:border-[#B8B4A8] dark:hover:border-[#5C5850] transition-colors cursor-pointer space-y-2 text-xs shadow-[0_1px_2px_rgba(25,24,21,0.03)]"
                     >
-                      <div className="flex items-center justify-between font-mono text-[10px]">
-                        <span className="text-amber-400 font-bold">{wo.work_order_code}</span>
-                        <span className={`uppercase font-bold ${
-                          wo.priority === 'critical' ? 'text-rose-400' : 'text-slate-400'
+                      <div className="flex items-center justify-between font-mono text-[11px]">
+                        <span className="text-[#B45309] dark:text-[#F5B041] font-medium">{wo.work_order_code}</span>
+                        <span className={`capitalize font-sans font-medium ${
+                          wo.priority === 'critical' ? 'text-[#B42318] dark:text-[#FCA5A5]' : 'text-[#85827A] dark:text-[#8C877E]'
                         }`}>
                           {wo.priority}
                         </span>
                       </div>
 
-                      <div className="font-semibold text-slate-200 line-clamp-1">{wo.equipment_name}</div>
-                      <p className="text-slate-400 text-[11px] line-clamp-2">{wo.problem_description}</p>
+                      <div className="font-semibold text-[#191815] dark:text-[#F3F1EB] line-clamp-1">{wo.equipment_name}</div>
+                      <p className="text-[#5C5A54] dark:text-[#B4AFA6] text-[11px] line-clamp-2 leading-relaxed">{wo.problem_description}</p>
 
-                      <div className="flex items-center justify-between text-[10px] font-mono pt-1 border-t border-slate-800 text-slate-400">
-                        <span className="flex items-center gap-1">
+                      <div className="flex items-center justify-between text-[11px] pt-2 border-t border-[#EFECE6] dark:border-[#2A2824] text-[#85827A] dark:text-[#8C877E]">
+                        <span className="flex items-center gap-1 truncate">
                           {wo.technician_name ? wo.technician_name.split(' ')[0] : 'Unassigned'}
                           {wo.collaborators && wo.collaborators.length > 0 && (
-                            <span className="text-cyan-400 font-bold">+{wo.collaborators.length}</span>
+                            <span className="text-[#1E4E8C] dark:text-[#93C5FD] font-medium">+{wo.collaborators.length}</span>
                           )}
                         </span>
-                        <span>{formatPHTDate(wo.due_date)}</span>
+                        <span className="font-mono tabular-nums shrink-0">{formatPHTDate(wo.due_date)}</span>
                       </div>
                     </div>
                   ))}

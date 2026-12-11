@@ -3,22 +3,19 @@ import {
   Wrench,
   Clock,
   CheckCircle2,
-  AlertTriangle,
   RotateCcw,
   Calendar,
-  ArrowRight,
-  ClipboardList,
   Cpu,
   MapPin,
   Zap,
   Users,
   UserPlus,
   UserMinus,
-  Flag
+  Flag,
 } from 'lucide-react';
 import { WorkOrder } from '../types';
 import { api } from '../services/api';
-import { formatPHTDate, formatPHTDateTime, getStatusBadge, getPriorityBadge } from '../utils/formatters';
+import { formatPHTDate, getStatusBadge, getPriorityBadge } from '../utils/formatters';
 import { useAuth } from '../context/AuthContext';
 
 interface TechnicianDashboardProps {
@@ -170,45 +167,42 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Welcome Header */}
-      <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[#E6E4DD] dark:border-[#302E2A]">
         <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-xl font-bold text-slate-100">
-              Welcome, {currentUser?.full_name}
-            </h2>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 font-bold">
-              Field Technician Terminal
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-1 font-mono">
-            Employee ID: <strong className="text-slate-200">{currentUser?.employee_id}</strong> • Department: {currentUser?.department}
+          <p className="text-xs font-mono text-[#85827A] dark:text-[#8C877E] mb-1">
+            {currentUser?.employee_id} · {currentUser?.department}
+          </p>
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold tracking-tight text-[#191815] dark:text-[#F3F1EB]">
+            Welcome, {currentUser?.full_name}
+          </h1>
+          <p className="text-sm text-[#5C5A54] dark:text-[#B4AFA6] mt-1">
+            Track assigned solar maintenance jobs, claim open plant requests, and collaborate with field crews.
           </p>
         </div>
 
-        {/* Quick Employee Actions */}
         {onNavigate && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               onClick={() => onNavigate('daily_activity')}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#191815] dark:text-[#F3F1EB] text-xs font-medium border border-[#DFDDD5] dark:border-[#3A3731] transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <Calendar className="w-3.5 h-3.5 text-cyan-400" />
+              <Calendar className="w-3.5 h-3.5 text-[#5C5A54] dark:text-[#B4AFA6]" />
               Daily Activity Log
             </button>
             <button
               onClick={() => onNavigate('equipment')}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#191815] dark:text-[#F3F1EB] text-xs font-medium border border-[#DFDDD5] dark:border-[#3A3731] transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <Cpu className="w-3.5 h-3.5 text-emerald-400" />
+              <Cpu className="w-3.5 h-3.5 text-[#5C5A54] dark:text-[#B4AFA6]" />
               Equipment Registry
             </button>
             <button
               onClick={() => onNavigate('issue_reports')}
-              className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold border border-rose-500/40 transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-lg bg-[#FDF2F2] dark:bg-[#2D1616] hover:bg-[#FCE4E4] dark:hover:bg-[#3A1B1B] text-[#B42318] dark:text-[#FCA5A5] text-xs font-medium border border-[#F5C6C4] dark:border-[#522525] transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <Flag className="w-3.5 h-3.5 text-rose-400" />
+              <Flag className="w-3.5 h-3.5" />
               Report Issue / Error
             </button>
           </div>
@@ -216,67 +210,79 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
       </div>
 
       {feedback && (
-        <div className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-3 ${
-          feedback.type === 'success'
-            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-            : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
-        }`}>
+        <div
+          className={`px-4 py-3 rounded-xl border text-sm flex items-center justify-between gap-3 ${
+            feedback.type === 'success'
+              ? 'bg-[#EEF8F2] dark:bg-[#13291D] border-[#C5E8D4] dark:border-[#1F4A33] text-[#156B3E] dark:text-[#6EE7A8]'
+              : 'bg-[#FDF2F2] dark:bg-[#2D1616] border-[#F5C6C4] dark:border-[#522525] text-[#B42318] dark:text-[#FCA5A5]'
+          }`}
+        >
           <span>{feedback.message}</span>
-          <button onClick={() => setFeedback(null)} className="text-[11px] font-mono opacity-80 hover:opacity-100 cursor-pointer">
+          <button onClick={() => setFeedback(null)} className="text-xs font-medium underline underline-offset-2 cursor-pointer shrink-0">
             Dismiss
           </button>
         </div>
       )}
 
-      {/* Field Operational Metrics (Employee Focused Only) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 font-mono">
-        <div className="p-4 rounded-xl bg-slate-850 border border-slate-800 flex items-center justify-between">
-          <div>
-            <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Open Plant Requests</span>
-            <span className="text-2xl font-bold text-amber-400 mt-1 block">{openRequests.length}</span>
-            <span className="text-[10px] text-slate-500">Available to claim</span>
+      {/* Field Operational Metrics */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
+          <div className="flex items-center justify-between text-xs text-[#5C5A54] dark:text-[#B4AFA6]">
+            <span className="font-medium">Open Plant Requests</span>
+            <Zap className="w-4 h-4 text-[#B45309] dark:text-[#F5B041]" />
           </div>
-          <Zap className="w-6 h-6 text-amber-400/40" />
+          <div className="font-serif text-3xl font-semibold text-[#191815] dark:text-[#F3F1EB] mt-2 tabular-nums">
+            {openRequests.length}
+          </div>
+          <p className="text-xs text-[#85827A] dark:text-[#8C877E] mt-1">Available to claim</p>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-850 border border-slate-800 flex items-center justify-between">
-          <div>
-            <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Active Crew Jobs</span>
-            <span className="text-2xl font-bold text-cyan-400 mt-1 block">{inProgress.length}</span>
-            <span className="text-[10px] text-slate-500">Lead & team repairs</span>
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
+          <div className="flex items-center justify-between text-xs text-[#5C5A54] dark:text-[#B4AFA6]">
+            <span className="font-medium">Active Crew Jobs</span>
+            <Wrench className="w-4 h-4 text-[#1E4E8C] dark:text-[#93C5FD]" />
           </div>
-          <Wrench className="w-6 h-6 text-cyan-400/40" />
+          <div className="font-serif text-3xl font-semibold text-[#191815] dark:text-[#F3F1EB] mt-2 tabular-nums">
+            {inProgress.length}
+          </div>
+          <p className="text-xs text-[#85827A] dark:text-[#8C877E] mt-1">Lead & team repairs</p>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-850 border border-slate-800 flex items-center justify-between">
-          <div>
-            <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Awaiting Ack</span>
-            <span className="text-2xl font-bold text-blue-400 mt-1 block">{needAck.length}</span>
-            <span className="text-[10px] text-slate-500">Direct assignments</span>
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
+          <div className="flex items-center justify-between text-xs text-[#5C5A54] dark:text-[#B4AFA6]">
+            <span className="font-medium">Awaiting Ack</span>
+            <Clock className="w-4 h-4 text-[#5C5A54] dark:text-[#B4AFA6]" />
           </div>
-          <Clock className="w-6 h-6 text-blue-400/40" />
+          <div className="font-serif text-3xl font-semibold text-[#191815] dark:text-[#F3F1EB] mt-2 tabular-nums">
+            {needAck.length}
+          </div>
+          <p className="text-xs text-[#85827A] dark:text-[#8C877E] mt-1">Direct assignments</p>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-850 border border-slate-800 flex items-center justify-between">
-          <div>
-            <span className="text-[10px] text-slate-400 uppercase tracking-wider block">My Completed</span>
-            <span className="text-2xl font-bold text-emerald-400 mt-1 block">{completed.length}</span>
-            <span className="text-[10px] text-slate-500">Submitted & approved</span>
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
+          <div className="flex items-center justify-between text-xs text-[#5C5A54] dark:text-[#B4AFA6]">
+            <span className="font-medium">My Completed</span>
+            <CheckCircle2 className="w-4 h-4 text-[#156B3E] dark:text-[#6EE7A8]" />
           </div>
-          <CheckCircle2 className="w-6 h-6 text-emerald-400/40" />
+          <div className="font-serif text-3xl font-semibold text-[#191815] dark:text-[#F3F1EB] mt-2 tabular-nums">
+            {completed.length}
+          </div>
+          <p className="text-xs text-[#85827A] dark:text-[#8C877E] mt-1">Submitted & approved</p>
         </div>
       </div>
 
       {/* Revision Required Alert */}
       {needRevision.length > 0 && (
-        <div className="p-4 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <RotateCcw className="w-5 h-5 text-rose-400 shrink-0" />
+        <div className="p-4 rounded-xl bg-[#FDF2F2] dark:bg-[#2D1616] border border-[#F5C6C4] dark:border-[#522525] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <RotateCcw className="w-4 h-4 text-[#B42318] dark:text-[#FCA5A5] shrink-0 mt-0.5" />
             <div>
-              <strong className="block text-rose-200">Attention: {needRevision.length} Maintenance Report(s) Returned for Revision</strong>
-              <span className="text-rose-300/80 text-[11px]">
-                Please review reviewer notes, adjust findings or attach required photos, and re-submit.
-              </span>
+              <div className="text-sm font-semibold text-[#191815] dark:text-[#F3F1EB]">
+                {needRevision.length} maintenance report{needRevision.length > 1 ? 's' : ''} returned for revision
+              </div>
+              <p className="text-xs text-[#5C5A54] dark:text-[#B4AFA6] mt-0.5">
+                Review reviewer notes, adjust findings or attach required photos, and re-submit.
+              </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -284,9 +290,9 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
               <button
                 key={revWo.id}
                 onClick={() => onSubmitReport(revWo)}
-                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition-colors cursor-pointer"
+                className="px-3.5 py-2 rounded-lg bg-[#B42318] hover:bg-[#991B1B] text-white font-medium text-xs transition-colors cursor-pointer whitespace-nowrap"
               >
-                Revise #{revWo.work_order_code} →
+                Revise #{revWo.work_order_code}
               </button>
             ))}
           </div>
@@ -294,32 +300,26 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
       )}
 
       {/* Open Area Repair & Maintenance Requests Pool */}
-      <div className="p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-slate-850 to-slate-850 border border-amber-500/30 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <section className="rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#EFECE6] dark:border-[#2A2824] flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-amber-500/20 text-amber-400">
-                <Zap className="w-4 h-4" />
-              </span>
-              <h3 className="font-bold text-sm uppercase tracking-wider text-slate-100">
-                Open Plant Area Repair & Maintenance Requests
-              </h3>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/20 text-amber-400 border border-amber-500/40 font-bold">
-                {openRequests.length} Available
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              Dispatched repair and preventive tasks from Site Engineers & Managers. Accept a task to lead it, then pull in teammates for group repairs.
+            <h2 className="font-serif text-lg font-semibold text-[#191815] dark:text-[#F3F1EB]">
+              Open Plant Area Requests ({openRequests.length})
+            </h2>
+            <p className="text-xs text-[#85827A] dark:text-[#8C877E] mt-0.5">
+              Accept a task to lead it, then pull in teammates for group repairs.
             </p>
           </div>
         </div>
 
-        {openRequests.length === 0 ? (
-          <div className="p-5 rounded-xl bg-slate-900/50 border border-dashed border-slate-800 text-center text-slate-500 text-xs">
+        {loading ? (
+          <div className="p-10 text-center text-[#85827A] dark:text-[#8C877E] text-sm">Loading requests...</div>
+        ) : openRequests.length === 0 ? (
+          <div className="p-10 text-center text-[#85827A] dark:text-[#8C877E] text-sm">
             No open repair requests broadcasted right now. All area tasks have been claimed.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-px bg-[#EFECE6] dark:bg-[#2A2824]">
             {openRequests.map((wo) => {
               const priorityBadge = getPriorityBadge(wo.priority);
               const isClaiming = acceptingId === wo.id;
@@ -327,40 +327,42 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                 <div
                   key={wo.id}
                   onClick={() => onSelectWorkOrder(wo.id)}
-                  className="p-4 rounded-xl bg-slate-900 border border-slate-700/80 hover:border-amber-500/50 transition-all cursor-pointer flex flex-col justify-between gap-3 shadow-md group"
+                  className="p-5 bg-white dark:bg-[#22211E] hover:bg-[#FAF9F6] dark:hover:bg-[#282623] transition-colors cursor-pointer flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-amber-400 font-bold text-xs">{wo.work_order_code}</span>
-                      <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold ${
-                        wo.type === 'corrective' ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' : 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
-                      }`}>
-                        {wo.type === 'corrective' ? 'Corrective Breakdown' : 'Preventive Maintenance'}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-semibold text-[#B45309] dark:text-[#F5B041]">{wo.work_order_code}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
+                          wo.type === 'corrective'
+                            ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]'
+                            : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD] border-[#C9DDFB] dark:border-[#243D63]'
+                        }`}
+                      >
+                        {wo.type === 'corrective' ? 'Corrective' : 'Preventive'}
                       </span>
                     </div>
 
-                    <div className="text-sm font-bold text-slate-100 group-hover:text-amber-300 transition-colors">
-                      {wo.equipment_name}
-                    </div>
+                    <div className="text-sm font-semibold text-[#191815] dark:text-[#F3F1EB]">{wo.equipment_name}</div>
 
-                    <div className="flex items-center gap-1.5 text-xs text-amber-400/90 font-mono">
-                      <MapPin className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                    <div className="flex items-center gap-1.5 text-xs text-[#85827A] dark:text-[#8C877E]">
+                      <MapPin className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">{wo.plant_section}</span>
                     </div>
 
-                    <p className="text-xs text-slate-300 line-clamp-2 leading-relaxed">
+                    <p className="text-xs text-[#5C5A54] dark:text-[#B4AFA6] line-clamp-2 leading-relaxed">
                       {wo.problem_description}
                     </p>
                   </div>
 
-                  <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs font-mono">
-                    <span className={`text-[10px] ${priorityBadge.text} font-bold`}>
-                      {priorityBadge.label} Priority
+                  <div className="pt-3 border-t border-[#EFECE6] dark:border-[#2A2824] flex items-center justify-between gap-2">
+                    <span className={`text-xs font-medium ${priorityBadge.text}`}>
+                      {priorityBadge.label} priority
                     </span>
                     <button
                       disabled={isClaiming}
                       onClick={(e) => handleAcceptRequest(wo.id, e)}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-[#191815] dark:bg-[#F3F1EB] hover:bg-[#2F2D28] dark:hover:bg-[#E2DFD7] text-white dark:text-[#191815] font-medium text-xs flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
                     >
                       {isClaiming ? (
                         <>
@@ -368,7 +370,7 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                         </>
                       ) : (
                         <>
-                          <Zap className="w-3.5 h-3.5" /> Accept & Start
+                          <Zap className="w-3.5 h-3.5 text-[#F5B041]" /> Accept & Start
                         </>
                       )}
                     </button>
@@ -378,31 +380,21 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
             })}
           </div>
         )}
-      </div>
+      </section>
 
       {/* Team Up: Active Field Repairs Available to Join */}
       {joinableCrews.length > 0 && (
-        <div className="p-5 rounded-2xl bg-gradient-to-r from-cyan-500/10 via-slate-850 to-slate-850 border border-cyan-500/30 space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="p-1.5 rounded-lg bg-cyan-500/20 text-cyan-400">
-                  <Users className="w-4 h-4" />
-                </span>
-                <h3 className="font-bold text-sm uppercase tracking-wider text-slate-100">
-                  Team Up — Active Field Repairs
-                </h3>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold">
-                  {joinableCrews.length} Active Crew{joinableCrews.length > 1 ? 's' : ''}
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 mt-1">
-                Join a fellow worker&apos;s ongoing solar panel repair to collaborate as a group crew.
-              </p>
-            </div>
+        <section className="rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#EFECE6] dark:border-[#2A2824]">
+            <h2 className="font-serif text-lg font-semibold text-[#191815] dark:text-[#F3F1EB]">
+              Team Up — Active Field Repairs ({joinableCrews.length})
+            </h2>
+            <p className="text-xs text-[#85827A] dark:text-[#8C877E] mt-0.5">
+              Join a fellow worker&apos;s ongoing solar panel repair to collaborate as a group crew.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-px bg-[#EFECE6] dark:bg-[#2A2824]">
             {joinableCrews.map((wo) => {
               const statusBadge = getStatusBadge(wo.status);
               const crewSize = 1 + (wo.collaborators?.length || 0);
@@ -411,31 +403,31 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                 <div
                   key={wo.id}
                   onClick={() => onSelectWorkOrder(wo.id)}
-                  className="p-4 rounded-xl bg-slate-900 border border-slate-700/80 hover:border-cyan-500/50 transition-all cursor-pointer flex flex-col justify-between gap-3"
+                  className="p-5 bg-white dark:bg-[#22211E] hover:bg-[#FAF9F6] dark:hover:bg-[#282623] transition-colors cursor-pointer flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-amber-400 font-bold text-xs">{wo.work_order_code}</span>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
+                      <span className="font-mono text-xs font-semibold text-[#B45309] dark:text-[#F5B041]">{wo.work_order_code}</span>
+                      <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
                         {statusBadge.label}
                       </span>
                     </div>
-                    <div className="text-sm font-bold text-slate-100">{wo.equipment_name}</div>
-                    <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
-                      <MapPin className="w-3 h-3 text-cyan-400 shrink-0" />
+                    <div className="text-sm font-semibold text-[#191815] dark:text-[#F3F1EB]">{wo.equipment_name}</div>
+                    <div className="text-xs text-[#85827A] dark:text-[#8C877E] flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">{wo.plant_section}</span>
                     </div>
-                    <div className="text-[11px] font-mono text-cyan-300">
-                      Lead: <span className="text-slate-100 font-semibold">{wo.technician_name}</span> • Crew: {crewSize}
+                    <div className="text-xs text-[#5C5A54] dark:text-[#B4AFA6]">
+                      Lead: <span className="font-medium text-[#191815] dark:text-[#F3F1EB]">{wo.technician_name}</span> · Crew: {crewSize}
                     </div>
                   </div>
 
-                  <div className="pt-2.5 border-t border-slate-800 flex items-center justify-between">
-                    <span className="text-[10px] font-mono text-slate-500">Click card to inspect</span>
+                  <div className="pt-3 border-t border-[#EFECE6] dark:border-[#2A2824] flex items-center justify-between">
+                    <span className="text-xs text-[#85827A] dark:text-[#8C877E]">Click card to inspect</span>
                     <button
                       disabled={isJoining}
                       onClick={(e) => handleJoinCrew(wo, e)}
-                      className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#191815] dark:text-[#F3F1EB] border border-[#DFDDD5] dark:border-[#3A3731] font-medium text-xs flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
                     >
                       <UserPlus className="w-3.5 h-3.5" />
                       {isJoining ? 'Joining...' : 'Join Crew'}
@@ -445,28 +437,25 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
               );
             })}
           </div>
-        </div>
+        </section>
       )}
 
       {/* Main Sections Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Section 1: Jobs Needing Acknowledgment */}
-        <div className="p-5 rounded-2xl bg-slate-850 border border-slate-800 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-xs uppercase tracking-wider text-slate-200 flex items-center gap-2">
-              <ClipboardList className="w-4 h-4 text-blue-400" /> New Job Assignments Awaiting Acknowledgment
-            </h3>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-blue-500/10 text-blue-400 font-bold">
-              {needAck.length}
-            </span>
+        <section className="rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] overflow-hidden flex flex-col">
+          <div className="px-6 py-4 border-b border-[#EFECE6] dark:border-[#2A2824] flex items-center justify-between">
+            <h2 className="font-serif text-lg font-semibold text-[#191815] dark:text-[#F3F1EB]">
+              Awaiting Acknowledgment ({needAck.length})
+            </h2>
           </div>
 
           {needAck.length === 0 ? (
-            <div className="p-6 rounded-xl bg-slate-900/40 border border-dashed border-slate-800 text-center text-slate-500 text-xs">
+            <div className="p-10 text-center text-[#85827A] dark:text-[#8C877E] text-sm">
               All assigned maintenance tasks have been acknowledged.
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="divide-y divide-[#EFECE6] dark:divide-[#2A2824]">
               {needAck.map((wo) => {
                 const priorityBadge = getPriorityBadge(wo.priority);
                 const isLead = wo.assigned_technician_id === currentUser?.id;
@@ -475,43 +464,37 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                   <div
                     key={wo.id}
                     onClick={() => onSelectWorkOrder(wo.id)}
-                    className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 transition-colors cursor-pointer space-y-2 text-xs"
+                    className="p-5 hover:bg-[#FAF9F6] dark:hover:bg-[#282623] transition-colors cursor-pointer space-y-2.5"
                   >
-                    <div className="flex items-center justify-between flex-wrap gap-1.5">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-amber-400 font-bold">{wo.work_order_code}</span>
-                        <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold ${
-                          wo.type === 'corrective' ? 'bg-rose-500/20 text-rose-400' : 'bg-blue-500/20 text-blue-400'
-                        }`}>
-                          {wo.type}
-                        </span>
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
-                          isLead ? 'bg-amber-500/15 text-amber-300' : 'bg-cyan-500/15 text-cyan-300'
-                        }`}>
+                        <span className="font-mono text-xs font-semibold text-[#B45309] dark:text-[#F5B041]">{wo.work_order_code}</span>
+                        <span className="text-xs text-[#85827A] dark:text-[#8C877E]">·</span>
+                        <span className="text-xs font-medium text-[#5C5A54] dark:text-[#B4AFA6] capitalize">{wo.type}</span>
+                        <span className="text-xs text-[#85827A] dark:text-[#8C877E]">·</span>
+                        <span className="text-xs font-medium text-[#191815] dark:text-[#F3F1EB]">
                           {isLead ? 'Lead' : 'Crew Member'}
+                          {extraCrew > 0 ? ` (+${extraCrew})` : ''}
                         </span>
-                        {extraCrew > 0 && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-500/15 text-cyan-300">
-                            +{extraCrew} crew
-                          </span>
-                        )}
                       </div>
-                      <span className={`text-[10px] font-mono ${priorityBadge.text}`}>
-                        {priorityBadge.label} Priority
+                      <span className={`text-xs font-medium ${priorityBadge.text}`}>
+                        {priorityBadge.label}
                       </span>
                     </div>
 
-                    <div className="font-semibold text-slate-200">{wo.equipment_name} ({wo.asset_id})</div>
-                    <p className="text-slate-400 text-xs line-clamp-2">{wo.problem_description}</p>
+                    <div className="font-semibold text-sm text-[#191815] dark:text-[#F3F1EB]">
+                      {wo.equipment_name} <span className="font-mono text-xs font-normal text-[#85827A] dark:text-[#8C877E]">({wo.asset_id})</span>
+                    </div>
+                    <p className="text-xs text-[#5C5A54] dark:text-[#B4AFA6] line-clamp-2 leading-relaxed">{wo.problem_description}</p>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-[10px] font-mono gap-2">
-                      <span className="text-slate-500">Due: {formatPHTDate(wo.due_date)}</span>
+                    <div className="flex items-center justify-between pt-2 gap-2">
+                      <span className="text-xs font-mono text-[#85827A] dark:text-[#8C877E]">Due {formatPHTDate(wo.due_date)}</span>
                       <div className="flex items-center gap-2">
                         {!isLead && (
                           <button
                             disabled={leavingId === wo.id}
                             onClick={(e) => handleLeaveCrew(wo, e)}
-                            className="px-2.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 font-semibold text-xs inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#FDF2F2] dark:bg-[#2D1616] hover:bg-[#FCE4E4] dark:hover:bg-[#3A1B1B] text-[#B42318] dark:text-[#FCA5A5] border border-[#F5C6C4] dark:border-[#522525] font-medium text-xs inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                           >
                             <UserMinus className="w-3 h-3" />
                             {leavingId === wo.id ? 'Leaving...' : 'Leave Crew'}
@@ -520,7 +503,7 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                         <button
                           disabled={busyWoId === wo.id}
                           onClick={(e) => handleAcknowledge(wo.id, e)}
-                          className="px-3 py-1 rounded bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-medium text-xs shadow-xs cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg bg-[#191815] dark:bg-[#F3F1EB] hover:bg-[#2F2D28] dark:hover:bg-[#E2DFD7] disabled:opacity-50 text-white dark:text-[#191815] font-medium text-xs cursor-pointer whitespace-nowrap"
                         >
                           {busyWoId === wo.id ? 'Updating...' : 'Acknowledge Job'}
                         </button>
@@ -531,25 +514,22 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
               })}
             </div>
           )}
-        </div>
+        </section>
 
         {/* Section 2: Ongoing Work Orders */}
-        <div className="p-5 rounded-2xl bg-slate-850 border border-slate-800 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-xs uppercase tracking-wider text-slate-200 flex items-center gap-2">
-              <Wrench className="w-4 h-4 text-amber-400" /> Ongoing Maintenance & Repair Execution
-            </h3>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/10 text-amber-400 font-bold">
-              {inProgress.length}
-            </span>
+        <section className="rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] overflow-hidden flex flex-col">
+          <div className="px-6 py-4 border-b border-[#EFECE6] dark:border-[#2A2824] flex items-center justify-between">
+            <h2 className="font-serif text-lg font-semibold text-[#191815] dark:text-[#F3F1EB]">
+              Ongoing Execution ({inProgress.length})
+            </h2>
           </div>
 
           {inProgress.length === 0 ? (
-            <div className="p-6 rounded-xl bg-slate-900/40 border border-dashed border-slate-800 text-center text-slate-500 text-xs">
+            <div className="p-10 text-center text-[#85827A] dark:text-[#8C877E] text-sm">
               No maintenance work currently in progress.
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="divide-y divide-[#EFECE6] dark:divide-[#2A2824]">
               {inProgress.map((wo) => {
                 const statusBadge = getStatusBadge(wo.status);
                 const isLead = wo.assigned_technician_id === currentUser?.id;
@@ -558,38 +538,37 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                   <div
                     key={wo.id}
                     onClick={() => onSelectWorkOrder(wo.id)}
-                    className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 transition-colors cursor-pointer space-y-2 text-xs"
+                    className="p-5 hover:bg-[#FAF9F6] dark:hover:bg-[#282623] transition-colors cursor-pointer space-y-2.5"
                   >
-                    <div className="flex items-center justify-between flex-wrap gap-1.5">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-amber-400 font-bold">{wo.work_order_code}</span>
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
-                          isLead ? 'bg-amber-500/15 text-amber-300' : 'bg-cyan-500/15 text-cyan-300'
-                        }`}>
+                        <span className="font-mono text-xs font-semibold text-[#B45309] dark:text-[#F5B041]">{wo.work_order_code}</span>
+                        <span className="text-xs text-[#85827A] dark:text-[#8C877E]">·</span>
+                        <span className="text-xs font-medium text-[#5C5A54] dark:text-[#B4AFA6]">
                           {isLead ? 'Lead' : 'Crew Member'}
                         </span>
                         {extraCrew > 0 && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-500/15 text-cyan-300 inline-flex items-center gap-1">
-                            <Users className="w-3 h-3" /> +{extraCrew} crew
+                          <span className="inline-flex items-center gap-1 text-xs text-[#1E4E8C] dark:text-[#93C5FD] font-medium">
+                            <Users className="w-3 h-3" /> +{extraCrew}
                           </span>
                         )}
                       </div>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
+                      <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
                         {statusBadge.label}
                       </span>
                     </div>
 
-                    <div className="font-semibold text-slate-200">{wo.equipment_name}</div>
-                    <p className="text-slate-400 text-xs line-clamp-1">{wo.problem_description}</p>
+                    <div className="font-semibold text-sm text-[#191815] dark:text-[#F3F1EB]">{wo.equipment_name}</div>
+                    <p className="text-xs text-[#5C5A54] dark:text-[#B4AFA6] line-clamp-1">{wo.problem_description}</p>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-[10px] font-mono gap-2">
-                      <span className="text-slate-500">{wo.plant_section} • Click to pull in crew</span>
+                    <div className="flex items-center justify-between pt-2 gap-2 flex-wrap">
+                      <span className="text-xs text-[#85827A] dark:text-[#8C877E]">{wo.plant_section}</span>
                       <div className="flex items-center gap-2">
                         {!isLead && (
                           <button
                             disabled={leavingId === wo.id}
                             onClick={(e) => handleLeaveCrew(wo, e)}
-                            className="px-2.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 font-semibold text-xs inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#FDF2F2] dark:bg-[#2D1616] hover:bg-[#FCE4E4] dark:hover:bg-[#3A1B1B] text-[#B42318] dark:text-[#FCA5A5] border border-[#F5C6C4] dark:border-[#522525] font-medium text-xs inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                           >
                             <UserMinus className="w-3 h-3" />
                             {leavingId === wo.id ? 'Leaving...' : 'Leave Crew'}
@@ -599,13 +578,13 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                           <button
                             disabled={busyWoId === wo.id}
                             onClick={(e) => handleStartWork(wo.id, e)}
-                            className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-medium text-xs shadow-xs cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg bg-[#191815] dark:bg-[#F3F1EB] hover:bg-[#2F2D28] dark:hover:bg-[#E2DFD7] disabled:opacity-50 text-white dark:text-[#191815] font-medium text-xs cursor-pointer whitespace-nowrap"
                           >
                             {busyWoId === wo.id
                               ? 'Starting...'
                               : wo.status === 'on_hold'
-                              ? 'Resume Work'
-                              : 'Start Work'}
+                                ? 'Resume Work'
+                                : 'Start Work'}
                           </button>
                         )}
                         {wo.status === 'in_progress' && (
@@ -614,9 +593,9 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                               e.stopPropagation();
                               onSubmitReport(wo);
                             }}
-                            className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-xs cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg bg-[#156B3E] hover:bg-[#115933] text-white font-medium text-xs cursor-pointer whitespace-nowrap"
                           >
-                            Complete & Send Report →
+                            Complete & Send Report
                           </button>
                         )}
                         {wo.status === 'revision_required' && (
@@ -625,9 +604,9 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                               e.stopPropagation();
                               onSubmitReport(wo);
                             }}
-                            className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-xs cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg bg-[#B42318] hover:bg-[#991B1B] text-white font-medium text-xs cursor-pointer whitespace-nowrap"
                           >
-                            Revise & Resubmit Report →
+                            Revise & Resubmit
                           </button>
                         )}
                       </div>
@@ -637,31 +616,33 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
               })}
             </div>
           )}
-        </div>
+        </section>
       </div>
 
       {/* Completed Jobs History */}
-      <div className="p-5 rounded-2xl bg-slate-850 border border-slate-800 space-y-3">
-        <h3 className="font-bold text-xs uppercase tracking-wider text-slate-200 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" /> My Completed & Submitted Jobs ({completed.length})
-        </h3>
+      <section className="rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#EFECE6] dark:border-[#2A2824]">
+          <h2 className="font-serif text-lg font-semibold text-[#191815] dark:text-[#F3F1EB]">
+            Completed & Submitted Jobs ({completed.length})
+          </h2>
+        </div>
 
-        <div className="overflow-x-auto rounded-xl border border-slate-800">
+        <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-900/80 text-[10px] uppercase font-mono text-slate-400 border-b border-slate-800">
+            <thead className="bg-[#FAF9F6] dark:bg-[#1D1C19] text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] border-b border-[#EFECE6] dark:border-[#2A2824]">
               <tr>
-                <th className="p-3">Work Order</th>
-                <th className="p-3">Equipment</th>
-                <th className="p-3">Type</th>
-                <th className="p-3">Labor Hours</th>
-                <th className="p-3">Approval Status</th>
-                <th className="p-3 text-right">Details</th>
+                <th className="px-5 py-3">Work Order</th>
+                <th className="px-5 py-3">Equipment</th>
+                <th className="px-5 py-3">Type</th>
+                <th className="px-5 py-3">Labor Hours</th>
+                <th className="px-5 py-3">Approval Status</th>
+                <th className="px-5 py-3 text-right">Details</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800">
+            <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2A2824]">
               {completed.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-slate-500 text-xs">
+                  <td colSpan={6} className="p-10 text-center text-[#85827A] dark:text-[#8C877E] text-sm">
                     No completed or submitted work orders yet.
                   </td>
                 </tr>
@@ -672,18 +653,18 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                     <tr
                       key={wo.id}
                       onClick={() => onSelectWorkOrder(wo.id)}
-                      className="hover:bg-slate-800/40 transition-colors cursor-pointer font-mono"
+                      className="hover:bg-[#FAF9F6] dark:hover:bg-[#282623] transition-colors cursor-pointer"
                     >
-                      <td className="p-3 font-bold text-amber-400">{wo.work_order_code}</td>
-                      <td className="p-3 font-sans text-slate-200 font-semibold">{wo.equipment_name}</td>
-                      <td className="p-3 text-[10px] uppercase text-slate-300">{wo.type}</td>
-                      <td className="p-3 text-slate-300">{wo.labor_hours || 0} hrs</td>
-                      <td className="p-3">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
+                      <td className="px-5 py-3.5 font-mono font-medium text-[#B45309] dark:text-[#F5B041]">{wo.work_order_code}</td>
+                      <td className="px-5 py-3.5 text-[#191815] dark:text-[#F3F1EB] font-medium">{wo.equipment_name}</td>
+                      <td className="px-5 py-3.5 capitalize text-[#5C5A54] dark:text-[#B4AFA6]">{wo.type}</td>
+                      <td className="px-5 py-3.5 font-mono tabular-nums text-[#5C5A54] dark:text-[#B4AFA6]">{wo.labor_hours || 0} hrs</td>
+                      <td className="px-5 py-3.5">
+                        <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
                           {statusBadge.label}
                         </span>
                       </td>
-                      <td className="p-3 text-right text-cyan-400 hover:underline">View →</td>
+                      <td className="px-5 py-3.5 text-right font-medium text-[#191815] dark:text-[#F3F1EB]">View →</td>
                     </tr>
                   );
                 })
@@ -691,7 +672,7 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </div>
   );
 };

@@ -17,6 +17,19 @@ import {
   IssueSeverity,
   IssueStatus,
 } from '../types';
+import { getPHTDateString } from '../utils/formatters';
+
+function computeNextSequence(codes: Array<string | null | undefined>, prefix: string): string {
+  let maxSeq = 0;
+  for (const code of codes) {
+    if (!code || !code.startsWith(prefix)) continue;
+    const suffix = parseInt(code.slice(prefix.length), 10);
+    if (!Number.isNaN(suffix) && suffix > maxSeq) {
+      maxSeq = suffix;
+    }
+  }
+  return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
+}
 
 export const supabaseService = {
   // Check if a table exists in Supabase
@@ -65,17 +78,16 @@ export const supabaseService = {
       throw new Error('Account is deactivated. Contact Administrator.');
     }
 
-    if (password !== undefined && password !== '') {
-      const trimmedPwd = password.trim();
-      const hasBcryptHash = typeof user.password_hash === 'string' && user.password_hash.startsWith('$2');
-      const valid = hasBcryptHash
-        ? bcrypt.compareSync(trimmedPwd, user.password_hash)
-        : user.password_hash
-          ? user.password_hash === trimmedPwd
-          : trimmedPwd === '123456';
-      if (!valid) {
-        throw new Error('Incorrect password. Please check your password and try again.');
-      }
+    const trimmedPwd = (password ?? '').trim();
+    if (!trimmedPwd) {
+      throw new Error('Password is required.');
+    }
+    const hasBcryptHash = typeof user.password_hash === 'string' && user.password_hash.startsWith('$2');
+    const valid = hasBcryptHash
+      ? bcrypt.compareSync(trimmedPwd, user.password_hash)
+      : Boolean(user.password_hash) && user.password_hash === trimmedPwd;
+    if (!valid) {
+      throw new Error('Incorrect password. Please check your password and try again.');
     }
 
     try {
@@ -100,135 +112,6 @@ export const supabaseService = {
 
     const { password_hash: _ph, ...safeUser } = user;
     return { user: safeUser as User };
-  },
-
-  registerEmployee: async (data: {
-    full_name: string;
-    email: string;
-    password: string;
-    role?: 'employee' | 'manager' | 'site_engineer';
-    employee_id?: string;
-    department?: string;
-    phone?: string;
-  }): Promise<{ user: User; message: string }> => {
-    const cleanEmail = data.email.trim().toLowerCase();
-    const targetRole: 'employee' | 'manager' | 'site_engineer' =
-      data.role === 'manager'
-        ? 'manager'
-        : data.role === 'site_engineer'
-          ? 'site_engineer'
-          : 'employee';
-
-    // Check duplicate email
-    const { data: existing } = await supabase.from('users').select('id').ilike('email', cleanEmail).limit(1);
-    if (existing && existing.length > 0) {
-      throw new Error(`The email address "${cleanEmail}" is already registered. Used email is not allowed.`);
-    }
-
-    let cleanEmpId = (data.employee_id || '').trim();
-    if (!cleanEmpId) {
-      if (targetRole === 'manager') {
-        const { count } = await supabase
-          .from('users')
-          .select('*', { count: 'exact', head: true })
-          .eq('role', 'manager');
-        cleanEmpId = `EMP-MGR-${(count || 0) + 101}`;
-      } else if (targetRole === 'site_engineer') {
-        const { count } = await supabase
-          .from('users')
-          .select('*', { count: 'exact', head: true })
-          .eq('role', 'site_engineer');
-        cleanEmpId = `EMP-ENG-${(count || 0) + 101}`;
-      } else {
-        const { count } = await supabase
-          .from('users')
-          .select('*', { count: 'exact', head: true })
-          .in('role', ['employee', 'technician']);
-        cleanEmpId = `EMP-TEC-${(count || 0) + 101}`;
-      }
-    } else {
-      const { data: existingEmp } = await supabase.from('users').select('id').ilike('employee_id', cleanEmpId).limit(1);
-      if (existingEmp && existingEmp.length > 0) {
-        throw new Error(`Employee ID "${cleanEmpId}" is already assigned to another staff member.`);
-      }
-    }
-
-    const rawPassword = (data.password || '').trim();
-    if (rawPassword.length < 4) {
-      throw new Error('Password must be at least 4 characters long.');
-    }
-    const password_hash = bcrypt.hashSync(rawPassword, 10);
-
-    const defaultDept =
-      targetRole === 'manager'
-        ? 'Operations Management'
-        : targetRole === 'site_engineer'
-          ? 'Site Engineering & Dispatch'
-          : 'Electrical Maintenance';
-
-    const { data: created, error } = await supabase
-      .from('users')
-      .insert({
-        employee_id: cleanEmpId,
-        full_name: data.full_name.trim(),
-        email: cleanEmail,
-        password_hash,
-        role: targetRole,
-        department: (data.department || defaultDept).trim(),
-        phone: (data.phone || '').trim(),
-        status: 'pending',
-      })
-      .select('id, employee_id, full_name, email, role, department, phone, status, created_at')
-      .single();
-
-    if (error) {
-      if (error.code === '23514' && targetRole === 'site_engineer') {
-        throw new Error('The Site Engineer role requires a one-time Supabase schema update. Please ask your Admin to run the latest SQL migration in Supabase SQL Editor.');
-      }
-      throw error;
-    }
-
-    try {
-      await supabase.from('audit_logs').insert({
-        user_id: created.id,
-        user_email: created.email,
-        user_role: created.role,
-        action: 'ACCOUNT_REGISTRATION_REQUEST',
-        entity_type: 'users',
-        entity_id: String(created.id),
-        details_json: JSON.stringify({
-          employee_id: cleanEmpId,
-          full_name: created.full_name,
-          role: created.role,
-          status: 'pending',
-        }),
-        ip_address: 'Browser Client',
-      });
-    } catch {}
-
-    // Notify active Admins about the pending account request
-    try {
-      const { data: admins } = await supabase
-        .from('users')
-        .select('id')
-        .eq('role', 'admin')
-        .eq('status', 'active');
-      if (admins && admins.length > 0) {
-        await supabase.from('notifications').insert(
-          admins.map((a: any) => ({
-            user_id: a.id,
-            title: `Account Approval Request: ${created.full_name}`,
-            message: `${created.full_name} (${created.employee_id}) requested a ${targetRole.toUpperCase()} account. Review in User Management.`,
-            type: 'system',
-          }))
-        );
-      }
-    } catch {}
-
-    return {
-      user: created as User,
-      message: 'Registration submitted! Your account is pending Administrator approval before you can sign in.',
-    };
   },
 
   getUsersList: async (): Promise<User[]> => {
@@ -305,11 +188,24 @@ export const supabaseService = {
     employee_id: string;
     full_name: string;
     email: string;
-    password?: string;
+    password: string;
     role?: string;
     department?: string;
     phone?: string;
+    created_by_id?: number;
   }): Promise<User> => {
+    if (!userData.created_by_id) {
+      throw new Error('Unauthorized: Only an active System Administrator can create accounts.');
+    }
+    const { data: actor } = await supabase
+      .from('users')
+      .select('id, email, role, status')
+      .eq('id', userData.created_by_id)
+      .maybeSingle();
+    if (!actor || actor.role !== 'admin' || actor.status !== 'active') {
+      throw new Error('Unauthorized: Only an active System Administrator can create accounts.');
+    }
+
     const cleanEmpId = (userData.employee_id || '').trim();
     const cleanName = (userData.full_name || '').trim();
     const cleanEmail = (userData.email || '').trim().toLowerCase();
@@ -336,7 +232,7 @@ export const supabaseService = {
       throw new Error(`Employee ID "${cleanEmpId}" is already registered.`);
     }
 
-    const rawPassword = (userData.password || 'SolarPower2026!').trim();
+    const rawPassword = (userData.password || '').trim();
     if (rawPassword.length < 4) {
       throw new Error('Password must be at least 4 characters long.');
     }
@@ -369,9 +265,9 @@ export const supabaseService = {
 
     try {
       await supabase.from('audit_logs').insert({
-        user_id: null,
-        user_email: 'admin',
-        user_role: 'admin',
+        user_id: actor.id,
+        user_email: actor.email || 'admin',
+        user_role: actor.role || 'admin',
         action: 'CREATE_USER',
         entity_type: 'users',
         entity_id: String(data.id),
@@ -496,25 +392,35 @@ export const supabaseService = {
 
     const { data: partsUsed } = await supabase
       .from('work_order_parts')
-      .select('*, part:parts_inventory(name, part_code), work_order:work_orders(work_order_code, equipment_id)')
+      .select('*, part:parts_inventory(name, part_code), work_order:work_orders!inner(work_order_code, equipment_id)')
       .eq('work_order.equipment_id', id)
       .order('issued_at', { ascending: false });
 
-    const woList = (workOrders || []).map((w: any) => ({
-      ...w,
-      technician_name: w.technician?.full_name,
-      repair_procedures: w.report?.repair_procedures,
-      final_result: w.report?.final_result,
-      downtime_hours: w.report?.downtime_hours,
-      submitted_at: w.report?.submitted_at,
+    const woList = (workOrders || []).map((w: any) => {
+      const rep = Array.isArray(w.report) ? w.report[0] : w.report;
+      return {
+        ...w,
+        technician_name: w.technician?.full_name,
+        repair_procedures: rep?.repair_procedures,
+        final_result: rep?.final_result,
+        downtime_hours: rep?.downtime_hours ?? w.downtime_hours,
+        submitted_at: rep?.submitted_at,
+      };
+    });
+
+    const mappedPartsUsed = (partsUsed || []).map((p: any) => ({
+      ...p,
+      part_name: p.part?.name || 'Spare Part',
+      part_code: p.part?.part_code || '—',
+      work_order_code: p.work_order?.work_order_code || '—',
     }));
 
     return {
       equipment: equip,
       workOrders: woList,
-      partsUsed: partsUsed || [],
+      partsUsed: mappedPartsUsed,
       totalRepairs: woList.length,
-      totalDowntime: woList.reduce((acc: number, w: any) => acc + (w.downtime_hours || 0), 0),
+      totalDowntime: woList.reduce((acc: number, w: any) => acc + (Number(w.downtime_hours) || 0), 0),
     };
   },
 
@@ -579,7 +485,7 @@ export const supabaseService = {
       .from('work_orders')
       .select('*, equipment:equipment(name, asset_id, category), technician:users!assigned_technician_id(full_name, employee_id), creator:users!created_by_id(full_name, role)');
 
-    if (filters?.status && filters.status !== 'all') {
+    if (filters?.status && filters.status !== 'all' && filters.status !== 'unassigned') {
       q = q.eq('status', filters.status);
     }
     if (filters?.type && filters.type !== 'all') {
@@ -711,7 +617,7 @@ export const supabaseService = {
   createWorkOrder: async (data: any): Promise<any> => {
     const { data: eqRow, error: eqErr } = await supabase
       .from('equipment')
-      .select('id, operational_status')
+      .select('id, operational_status, failure_count')
       .eq('id', data.equipment_id)
       .maybeSingle();
     if (eqErr || !eqRow) {
@@ -722,9 +628,15 @@ export const supabaseService = {
     }
 
     const year = new Date().getFullYear();
-    const { count } = await supabase.from('work_orders').select('*', { count: 'exact', head: true });
-    const nextSeq = String((count || 0) + 1).padStart(4, '0');
-    const workOrderCode = `WO-${year}-${nextSeq}`;
+    const prefix = `WO-${year}-`;
+    const { data: existingWoCodes } = await supabase
+      .from('work_orders')
+      .select('work_order_code')
+      .like('work_order_code', `${prefix}%`);
+    const workOrderCode = computeNextSequence(
+      (existingWoCodes || []).map((r: any) => r.work_order_code),
+      prefix
+    );
 
     const initialStatus = data.assigned_technician_id ? 'assigned' : 'open';
 
@@ -760,9 +672,37 @@ export const supabaseService = {
       notes: 'Work order created in Supabase',
     });
 
-    // If corrective, update equipment
+    // Record assignment & notify technician if assigned on creation
+    if (data.assigned_technician_id) {
+      try {
+        await supabase.from('technician_assignments').insert({
+          work_order_id: wo.id,
+          technician_id: data.assigned_technician_id,
+          assigned_by_id: data.created_by_id,
+          notes: data.instructions || 'Assigned at work order creation',
+        });
+        await supabase.from('notifications').insert({
+          user_id: data.assigned_technician_id,
+          work_order_id: wo.id,
+          title: `New Work Order Assigned: ${workOrderCode}`,
+          message: `You have been assigned to ${workOrderCode} (${String(data.priority || 'medium').toUpperCase()} priority). Please acknowledge and proceed.`,
+          type: 'assignment',
+        });
+      } catch (assignErr) {
+        console.warn('Initial assignment side-effect warning:', assignErr);
+      }
+    }
+
+    // If corrective, update equipment operational status and increment failure count
     if (data.type === 'corrective') {
-      await supabase.from('equipment').update({ operational_status: 'under_maintenance' }).eq('id', data.equipment_id);
+      await supabase
+        .from('equipment')
+        .update({
+          operational_status: 'under_maintenance',
+          failure_count: Number(eqRow.failure_count || 0) + 1,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', data.equipment_id);
     }
 
     return wo;
@@ -851,6 +791,9 @@ export const supabaseService = {
     if (error) throw error;
 
     await supabase.from('technician_assignments').delete().eq('work_order_id', id);
+    try {
+      await supabase.from('work_order_collaborators').delete().eq('work_order_id', id);
+    } catch {}
 
     await supabase.from('work_order_status_history').insert({
       work_order_id: id,
@@ -1110,7 +1053,7 @@ export const supabaseService = {
     const reportPayload = {
       work_order_id: id,
       technician_id: techId,
-      work_date: reportData.work_date || new Date().toISOString().split('T')[0],
+      work_date: reportData.work_date || getPHTDateString(0),
       start_time: reportData.start_time || '08:00',
       end_time: reportData.end_time || '16:00',
       total_labor_hours: Number(reportData.total_labor_hours) || 0,
@@ -1254,7 +1197,7 @@ export const supabaseService = {
           .from('equipment')
           .update({
             operational_status: 'operational',
-            last_maintenance_date: reportData.work_date || new Date().toISOString().split('T')[0],
+            last_maintenance_date: reportData.work_date || getPHTDateString(0),
             updated_at: new Date().toISOString(),
           })
           .eq('id', wo.equipment_id);
@@ -1325,12 +1268,14 @@ export const supabaseService = {
     try {
       await supabase.from('audit_logs').insert({
         user_id: techId,
+        user_email: 'technician',
+        user_role: 'employee',
         action: 'SUBMIT_MAINTENANCE_REPORT',
         entity_type: 'work_orders',
         entity_id: String(id),
-        details: JSON.stringify({
+        details_json: JSON.stringify({
           work_order_code: wo.work_order_code,
-          labor_hours: Number(reportData.total_labor_hours) || 0,
+          labor_hours: laborHours,
         }),
       });
     } catch {}
@@ -1339,6 +1284,24 @@ export const supabaseService = {
   },
 
   reviewReport: async (id: number, reviewerId: number, action: 'approved' | 'revision_required', comments?: string): Promise<any> => {
+    const { data: existingWo } = await supabase
+      .from('work_orders')
+      .select('status, work_order_code, equipment_id, assigned_technician_id')
+      .eq('id', id)
+      .maybeSingle();
+
+    const { data: reportRow } = await supabase
+      .from('maintenance_reports')
+      .select('id')
+      .eq('work_order_id', id)
+      .maybeSingle();
+
+    const { data: reviewerRow } = await supabase
+      .from('users')
+      .select('full_name, email, role')
+      .eq('id', reviewerId)
+      .maybeSingle();
+
     const toStatus = action === 'approved' ? 'approved' : 'revision_required';
     const { data: wo, error } = await supabase
       .from('work_orders')
@@ -1355,19 +1318,64 @@ export const supabaseService = {
     try {
       await supabase.from('approvals').insert({
         work_order_id: id,
+        report_id: reportRow?.id || null,
         reviewer_id: reviewerId,
-        status: action,
-        comments: comments || (action === 'approved' ? 'Approved by engineer' : 'Revision requested'),
+        action,
+        review_comments: comments || (action === 'approved' ? 'Approved by supervisor' : 'Revision requested'),
       });
     } catch {}
 
     await supabase.from('work_order_status_history').insert({
       work_order_id: id,
-      from_status: 'completed_pending_review',
+      from_status: existingWo?.status || 'completed_pending_review',
       to_status: toStatus,
       changed_by_id: reviewerId,
       notes: `Report ${action}: ${comments || ''}`,
     });
+
+    if (action === 'approved' && existingWo?.equipment_id) {
+      try {
+        await supabase
+          .from('equipment')
+          .update({
+            operational_status: 'operational',
+            last_maintenance_date: getPHTDateString(0),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', existingWo.equipment_id);
+      } catch {}
+    }
+
+    if (existingWo?.assigned_technician_id) {
+      try {
+        await supabase.from('notifications').insert({
+          user_id: existingWo.assigned_technician_id,
+          title:
+            action === 'approved'
+              ? `Report Approved: ${existingWo.work_order_code}`
+              : `Revision Required: ${existingWo.work_order_code}`,
+          message:
+            action === 'approved'
+              ? `Your maintenance report for ${existingWo.work_order_code} was approved by ${reviewerRow?.full_name || 'Supervisor'}.`
+              : `Supervisor returned your report for revision: "${comments || 'Please revise details'}"`,
+          type: action === 'approved' ? 'approval' : 'revision',
+          work_order_id: id,
+          equipment_id: existingWo.equipment_id,
+        });
+      } catch {}
+    }
+
+    try {
+      await supabase.from('audit_logs').insert({
+        user_id: reviewerId,
+        user_email: reviewerRow?.email || 'admin',
+        user_role: reviewerRow?.role || 'admin',
+        action: `REVIEW_MAINTENANCE_${action.toUpperCase()}`,
+        entity_type: 'work_orders',
+        entity_id: String(id),
+        details_json: JSON.stringify({ action, review_comments: comments || '' }),
+      });
+    } catch {}
 
     return wo;
   },
@@ -1440,6 +1448,9 @@ export const supabaseService = {
     }
 
     const cost = data.unit_cost !== undefined ? Number(data.unit_cost) : Number(part.unit_cost || 0);
+    if (Number.isNaN(cost) || cost < 0) {
+      throw new Error('Unit cost cannot be negative');
+    }
     const newQty = Number(part.quantity_on_hand || 0) + qty;
     const totalCost = qty * cost;
 
@@ -1476,10 +1487,12 @@ export const supabaseService = {
     try {
       await supabase.from('audit_logs').insert({
         user_id: data.performed_by_id,
+        user_email: 'admin',
+        user_role: 'admin',
         action: 'RECEIVE_INVENTORY',
         entity_type: 'parts_inventory',
         entity_id: String(data.part_id),
-        details: JSON.stringify({ qty, cost, newQuantity: newQty }),
+        details_json: JSON.stringify({ qty, cost, newQuantity: newQty }),
       });
     } catch (e) {
       console.warn('Could not record audit log in Supabase:', e);
@@ -1544,10 +1557,12 @@ export const supabaseService = {
     try {
       await supabase.from('audit_logs').insert({
         user_id: data.performed_by_id,
+        user_email: 'admin',
+        user_role: 'admin',
         action: 'ADJUST_INVENTORY',
         entity_type: 'parts_inventory',
         entity_id: String(data.part_id),
-        details: JSON.stringify({ oldQty: part.quantity_on_hand, newQty, reason: data.notes }),
+        details_json: JSON.stringify({ oldQty: part.quantity_on_hand, newQty, reason: data.notes }),
       });
     } catch (e) {
       console.warn('Could not record audit log in Supabase:', e);
@@ -1839,7 +1854,7 @@ export const supabaseService = {
   },
 
   generateDueWorkOrders: async (createdById: number): Promise<{ generatedCount: number; generatedCodes: string[] }> => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getPHTDateString(0);
     const { data: dueSchedules, error } = await supabase
       .from('maintenance_schedules')
       .select('*, equipment:equipment!equipment_id(plant_section, location_description, name)')
@@ -1862,13 +1877,15 @@ export const supabaseService = {
 
       if (existing && existing.length > 0) continue;
 
-      const { count } = await supabase
+      const prefix = `WO-${year}-`;
+      const { data: existingWoCodes } = await supabase
         .from('work_orders')
-        .select('*', { count: 'exact', head: true })
-        .like('work_order_code', `WO-${year}-%`);
-
-      const nextSeq = String((count || 0) + 1).padStart(4, '0');
-      const workOrderCode = `WO-${year}-${nextSeq}`;
+        .select('work_order_code')
+        .like('work_order_code', `${prefix}%`);
+      const workOrderCode = computeNextSequence(
+        (existingWoCodes || []).map((r: any) => r.work_order_code),
+        prefix
+      );
 
       const { data: wo, error: woErr } = await supabase
         .from('work_orders')
@@ -1916,7 +1933,7 @@ export const supabaseService = {
   },
 
   getReportsData: async (): Promise<any> => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getPHTDateString(0);
 
     const [usersRes, equipRes, woRes, schedRes, reportsRes, partsRes, woPartsRes] = await Promise.all([
       supabase.from('users').select('id, full_name, employee_id, role, status'),
@@ -2494,8 +2511,15 @@ export const supabaseService = {
     }
 
     const year = new Date().getFullYear();
-    const { count } = await supabase.from('issue_reports').select('*', { count: 'exact', head: true });
-    const reportCode = `ISS-${year}-${String((count || 0) + 1).padStart(4, '0')}`;
+    const prefix = `ISS-${year}-`;
+    const { data: existingIssueCodes } = await supabase
+      .from('issue_reports')
+      .select('report_code')
+      .like('report_code', `${prefix}%`);
+    const reportCode = computeNextSequence(
+      (existingIssueCodes || []).map((r: any) => r.report_code),
+      prefix
+    );
 
     const insertPayload: Record<string, any> = {
       report_code: reportCode,

@@ -14,7 +14,16 @@ import {
 import { WorkOrder, PartInventory } from '../types';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, getPHTDateString } from '../utils/formatters';
+
+function escapeXml(text: string): string {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
 
 interface ReportSubmissionModalProps {
   workOrder: WorkOrder;
@@ -35,7 +44,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
   const [inventoryList, setInventoryList] = useState<PartInventory[]>([]);
 
   // Form State
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getPHTDateString(0);
   const [workDate, setWorkDate] = useState(todayStr);
   const [startTime, setStartTime] = useState('08:30');
   const [endTime, setEndTime] = useState('13:30');
@@ -64,31 +73,69 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
     file_size: number;
   }>>([]);
 
-  // Load Inventory on mount
+  const [isRevisionPrefilled, setIsRevisionPrefilled] = useState(false);
+
+  // Load Inventory and pre-populate existing report fields if revising a previously submitted report
   useEffect(() => {
+    let cancelled = false;
     async function loadData() {
       try {
-        const invRes = await api.getInventory();
+        const shouldFetchReport = workOrder.status === 'revision_required' && !workOrder.report;
+        const [invRes, detailedWo] = await Promise.all([
+          api.getInventory(),
+          shouldFetchReport ? api.getWorkOrder(workOrder.id).catch(() => null) : Promise.resolve(null),
+        ]);
+        if (cancelled) return;
         setInventoryList(invRes.parts);
+
+        const existingReport = workOrder.report || detailedWo?.report;
+        if (existingReport) {
+          if (existingReport.work_date) setWorkDate(existingReport.work_date);
+          if (existingReport.start_time) setStartTime(existingReport.start_time);
+          if (existingReport.end_time) setEndTime(existingReport.end_time);
+          if (existingReport.total_labor_hours !== undefined && existingReport.total_labor_hours !== null) {
+            setTotalLaborHours(String(existingReport.total_labor_hours));
+          }
+          if (existingReport.identified_problem) setIdentifiedProblem(existingReport.identified_problem);
+          if (existingReport.inspection_findings) setInspectionFindings(existingReport.inspection_findings);
+          if (existingReport.root_cause) setRootCause(existingReport.root_cause);
+          if (existingReport.repair_procedures) setRepairProcedures(existingReport.repair_procedures);
+          if (existingReport.actions_performed) setActionsPerformed(existingReport.actions_performed);
+          if (existingReport.final_result) setFinalResult(existingReport.final_result);
+          if (existingReport.equipment_restored !== undefined && existingReport.equipment_restored !== null) {
+            setEquipmentRestored(Boolean(existingReport.equipment_restored));
+          }
+          if (existingReport.restoration_time) setRestorationTime(existingReport.restoration_time);
+          if (existingReport.downtime_hours !== undefined && existingReport.downtime_hours !== null) {
+            setDowntimeHours(String(existingReport.downtime_hours));
+          }
+          if (existingReport.defects_discovered) setDefectsDiscovered(existingReport.defects_discovered);
+          if (existingReport.follow_up_recommendations) setFollowUpRecommendations(existingReport.follow_up_recommendations);
+          setIsRevisionPrefilled(true);
+        }
       } catch (err) {
         console.error('Failed to load initial report form data:', err);
       }
     }
     loadData();
-  }, [workOrder]);
+    return () => {
+      cancelled = true;
+    };
+  }, [workOrder.id]);
 
-  // Recalculate hours when start/end change
+  // Recalculate hours when start/end change (supports overnight shifts)
   const handleTimeChange = (start: string, end: string) => {
     setStartTime(start);
     setEndTime(end);
     try {
       const [sh, sm] = start.split(':').map(Number);
       const [eh, em] = end.split(':').map(Number);
+      if ([sh, sm, eh, em].some((n) => Number.isNaN(n))) return;
       const startMin = sh * 60 + sm;
       const endMin = eh * 60 + em;
-      if (endMin > startMin) {
-        const diffHrs = ((endMin - startMin) / 60).toFixed(2);
-        setTotalLaborHours(diffHrs);
+      const diffMin = endMin >= startMin ? endMin - startMin : (24 * 60 - startMin) + endMin;
+      if (diffMin > 0) {
+        setTotalLaborHours((diffMin / 60).toFixed(2));
       }
     } catch {
       // ignore
@@ -127,8 +174,12 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
 
   // Quick Preset Sample Photos
   const handleAddPresetPhoto = (type: 'before' | 'after') => {
+    const safeEquipName = escapeXml(workOrder.equipment_name || 'Solar Asset');
+    const safeAssetId = escapeXml(workOrder.asset_id || 'ASSET');
+
     if (type === 'before') {
-      const svg = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400"><rect width="600" height="400" fill="%231E1B4B"/><rect x="40" y="40" width="520" height="320" rx="8" fill="%23312E81" stroke="%23EF4444" stroke-width="4"/><circle cx="300" cy="200" r="45" fill="%23DC2626" opacity="0.9"/><text x="60" y="80" fill="%23F87171" font-family="monospace" font-weight="bold" font-size="18">FAULT INSPECTION: PRE-REPAIR HOTSPOT</text><text x="60" y="110" fill="%23E2E8F0" font-family="sans-serif" font-size="14">Asset: ${workOrder.equipment_name} (${workOrder.asset_id})</text><text x="60" y="340" fill="%23FCA5A5" font-family="sans-serif" font-size="13">Status: HIGH ELECTRICAL RESISTANCE DETECTED (88.4°C)</text></svg>`;
+      const rawSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400"><rect width="600" height="400" fill="#1E1B4B"/><rect x="40" y="40" width="520" height="320" rx="8" fill="#312E81" stroke="#EF4444" stroke-width="4"/><circle cx="300" cy="200" r="45" fill="#DC2626" opacity="0.9"/><text x="60" y="80" fill="#F87171" font-family="monospace" font-weight="bold" font-size="18">FAULT INSPECTION: PRE-REPAIR HOTSPOT</text><text x="60" y="110" fill="#E2E8F0" font-family="sans-serif" font-size="14">Asset: ${safeEquipName} (${safeAssetId})</text><text x="60" y="340" fill="#FCA5A5" font-family="sans-serif" font-size="13">Status: HIGH ELECTRICAL RESISTANCE DETECTED (88.4°C)</text></svg>`;
+      const svg = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(rawSvg)}`;
       setAttachments((prev) => [
         ...prev,
         {
@@ -140,7 +191,8 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
         },
       ]);
     } else {
-      const svg = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400"><rect width="600" height="400" fill="%230F172A"/><rect x="40" y="40" width="520" height="320" rx="8" fill="%231E293B" stroke="%2310B981" stroke-width="4"/><circle cx="300" cy="200" r="30" fill="%230284C7" opacity="0.5"/><circle cx="300" cy="200" r="15" fill="%2310B981"/><text x="60" y="80" fill="%2334D399" font-family="monospace" font-weight="bold" font-size="18">VERIFICATION: POST-REPAIR RESTORATION</text><text x="60" y="110" fill="%23E2E8F0" font-family="sans-serif" font-size="14">Asset: ${workOrder.equipment_name} (${workOrder.asset_id})</text><text x="60" y="340" fill="%2386EFAC" font-family="sans-serif" font-size="13">Status: BALANCED TEMPERATURE (34.1°C) - NORMAL OPERATION</text></svg>`;
+      const rawSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400"><rect width="600" height="400" fill="#0F172A"/><rect x="40" y="40" width="520" height="320" rx="8" fill="#1E293B" stroke="#10B981" stroke-width="4"/><circle cx="300" cy="200" r="30" fill="#0284C7" opacity="0.5"/><circle cx="300" cy="200" r="15" fill="#10B981"/><text x="60" y="80" fill="#34D399" font-family="monospace" font-weight="bold" font-size="18">VERIFICATION: POST-REPAIR RESTORATION</text><text x="60" y="110" fill="#E2E8F0" font-family="sans-serif" font-size="14">Asset: ${safeEquipName} (${safeAssetId})</text><text x="60" y="340" fill="#86EFAC" font-family="sans-serif" font-size="13">Status: BALANCED TEMPERATURE (34.1°C) - NORMAL OPERATION</text></svg>`;
+      const svg = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(rawSvg)}`;
       setAttachments((prev) => [
         ...prev,
         {
@@ -215,6 +267,17 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
       }
     }
 
+    const parsedLabor = parseFloat(totalLaborHours);
+    const parsedDowntime = parseFloat(downtimeHours || '0');
+    if (Number.isNaN(parsedLabor) || parsedLabor < 0) {
+      setError('Total labor hours must be 0 or greater.');
+      return;
+    }
+    if (Number.isNaN(parsedDowntime) || parsedDowntime < 0) {
+      setError('Equipment downtime hours must be 0 or greater.');
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -223,7 +286,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
         work_date: workDate,
         start_time: startTime,
         end_time: endTime,
-        total_labor_hours: parseFloat(totalLaborHours) || 0,
+        total_labor_hours: Math.max(0, parsedLabor),
         identified_problem: identifiedProblem,
         inspection_findings: inspectionFindings || 'Inspected per standard procedures',
         root_cause: rootCause || 'Mechanical/Thermal wear and tear',
@@ -232,7 +295,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
         final_result: finalResult,
         equipment_restored: equipmentRestored ? 1 : 0,
         restoration_time: restorationTime,
-        downtime_hours: parseFloat(downtimeHours) || 0,
+        downtime_hours: Math.max(0, parsedDowntime),
         defects_discovered: defectsDiscovered || null,
         follow_up_recommendations: followUpRecommendations || null,
         parts_used: selectedParts,
@@ -248,35 +311,42 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-4xl max-h-[92vh] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col text-slate-100 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#191815]/40 dark:bg-black/65 backdrop-blur-[2px] overflow-y-auto">
+      <div className="relative w-full max-w-4xl max-h-[92vh] bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] rounded-2xl shadow-xl flex flex-col text-[#191815] dark:text-[#F3F1EB] overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-slate-850 border-b border-slate-800">
+        <div className="flex items-start justify-between gap-4 px-6 py-4 bg-[#FAF9F6] dark:bg-[#1D1C19] border-b border-[#EFECE6] dark:border-[#2A2824]">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-base font-bold text-amber-400">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h3 className="font-serif text-lg font-semibold text-[#191815] dark:text-[#F3F1EB]">
                 Submit Maintenance Report
-              </span>
-              <span className="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-slate-800 border border-slate-700 text-slate-300">
+              </h3>
+              <span className="px-2 py-0.5 rounded-md text-xs font-mono font-medium bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] text-[#5C5A54] dark:text-[#B4AFA6]">
                 {workOrder.work_order_code}
               </span>
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Equipment: <strong className="text-slate-200">{workOrder.equipment_name}</strong> ({workOrder.asset_id}) • {workOrder.plant_section}
+            <p className="text-xs text-[#5C5A54] dark:text-[#B4AFA6] mt-0.5">
+              Equipment: <strong className="text-[#191815] dark:text-[#F3F1EB] font-medium">{workOrder.equipment_name}</strong>{' '}
+              <span className="font-mono text-[#85827A] dark:text-[#8C877E]">({workOrder.asset_id})</span> · {workOrder.plant_section}
             </p>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-[#85827A] dark:text-[#8C877E] hover:text-[#191815] dark:hover:text-[#F3F1EB] hover:bg-[#EFECE6] dark:hover:bg-[#2E2C28] transition-colors cursor-pointer shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
+        {isRevisionPrefilled && (
+          <div className="mx-6 mt-4 p-3 rounded-xl bg-[#FEF7EC] dark:bg-[#2B1F11] border border-[#F4D9B0] dark:border-[#4D3418] text-[#9A4E0B] dark:text-[#F6B966] text-xs">
+            Your previous report details have been pre-filled for revision. Only add spare parts or photos below if they are additional items not already logged.
+          </div>
+        )}
+
         {error && (
-          <div className="mx-6 mt-4 p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+          <div className="mx-6 mt-4 p-3 rounded-xl bg-[#FDF2F2] dark:bg-[#2D1616] border border-[#F5C6C4] dark:border-[#522525] text-[#B42318] dark:text-[#FCA5A5] text-xs flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-[#B42318] dark:text-[#FCA5A5]" />
             <span>{error}</span>
           </div>
         )}
@@ -284,54 +354,55 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-6 flex-1 text-xs">
           {/* Section 1: Work Schedule & Labor Hours */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-amber-400" /> Work Date, Shift Times & Labor Hours
+          <div className="space-y-2.5">
+            <h4 className="font-serif text-sm font-semibold text-[#191815] dark:text-[#F3F1EB] flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[#5C5A54] dark:text-[#B4AFA6]" /> Work Date, Shift Times &amp; Labor Hours
             </h4>
 
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-800/40 border border-slate-800">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824]">
               <div>
-                <label className="block text-slate-400 font-mono text-[11px] mb-1">Work Date (PHT) *</label>
+                <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-[11px] mb-1">Work Date (PHT) *</label>
                 <input
                   type="date"
                   required
                   value={workDate}
                   onChange={(e) => setWorkDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-hidden focus:border-amber-500 text-xs font-mono"
+                  className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6] text-xs font-mono tabular-nums"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-400 font-mono text-[11px] mb-1">Start Time *</label>
+                <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-[11px] mb-1">Start Time *</label>
                 <input
                   type="time"
                   required
                   value={startTime}
                   onChange={(e) => handleTimeChange(e.target.value, endTime)}
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-hidden focus:border-amber-500 text-xs font-mono"
+                  className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6] text-xs font-mono tabular-nums"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-400 font-mono text-[11px] mb-1">End Time *</label>
+                <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-[11px] mb-1">End Time *</label>
                 <input
                   type="time"
                   required
                   value={endTime}
                   onChange={(e) => handleTimeChange(startTime, e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-hidden focus:border-amber-500 text-xs font-mono"
+                  className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6] text-xs font-mono tabular-nums"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-400 font-mono text-[11px] mb-1">Total Labor (Hours) *</label>
+                <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-[11px] mb-1">Total Labor (Hours) *</label>
                 <input
                   type="number"
+                  min="0"
                   step="0.25"
                   required
                   value={totalLaborHours}
                   onChange={(e) => setTotalLaborHours(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-amber-400 font-bold focus:outline-hidden focus:border-amber-500 text-xs font-mono"
+                  className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] font-semibold focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6] text-xs font-mono tabular-nums"
                 />
               </div>
             </div>
@@ -339,14 +410,14 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
 
           {/* Section 2: Findings, Root Cause & Repair Procedures */}
           <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-              <Wrench className="w-4 h-4 text-cyan-400" /> Maintenance Findings & Procedures
+            <h4 className="font-serif text-sm font-semibold text-[#191815] dark:text-[#F3F1EB] flex items-center gap-2">
+              <Wrench className="w-4 h-4 text-[#5C5A54] dark:text-[#B4AFA6]" /> Maintenance Findings &amp; Procedures
             </h4>
 
             <div className="space-y-3">
               <div>
-                <label className="block text-slate-400 font-mono text-[11px] mb-1">
-                  Identified Problem & Symptoms *
+                <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1">
+                  Identified Problem &amp; Symptoms *
                 </label>
                 <input
                   type="text"
@@ -354,13 +425,13 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                   value={identifiedProblem}
                   onChange={(e) => setIdentifiedProblem(e.target.value)}
                   placeholder="e.g. Blown 1500V DC fuse on String 8, high contact resistance heating"
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-hidden focus:border-amber-500 text-xs"
+                  className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6] text-xs"
                 />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-400 font-mono text-[11px] mb-1">
+                  <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1">
                     Inspection Findings *
                   </label>
                   <textarea
@@ -369,12 +440,12 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                     value={inspectionFindings}
                     onChange={(e) => setInspectionFindings(e.target.value)}
                     placeholder="Describe initial physical, thermal, or electrical findings..."
-                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-hidden focus:border-amber-500 text-xs"
+                    className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6] text-xs"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-slate-400 font-mono text-[11px] mb-1">
+                  <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1">
                     Confirmed Root Cause *
                   </label>
                   <textarea
@@ -383,14 +454,14 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                     value={rootCause}
                     onChange={(e) => setRootCause(e.target.value)}
                     placeholder="Specific failure mechanism (e.g. torque relaxation on terminal clamp)..."
-                    className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-hidden focus:border-amber-500 text-xs"
+                    className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6] text-xs"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-slate-400 font-mono text-[11px] mb-1">
-                  Repair Procedures Performed & Corrective Actions *
+                <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1">
+                  Repair Procedures Performed &amp; Corrective Actions *
                 </label>
                 <textarea
                   rows={4}
@@ -398,7 +469,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                   value={repairProcedures}
                   onChange={(e) => setRepairProcedures(e.target.value)}
                   placeholder="Step-by-step procedures: (1) LOTO applied, (2) Replaced fuse, (3) Torqued to 4.5 Nm, (4) Megger insulation test..."
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 focus:outline-hidden focus:border-amber-500 text-xs font-mono"
+                  className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6] text-xs font-mono"
                 />
               </div>
             </div>
@@ -407,28 +478,28 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
           {/* Section 3: Spare Parts Usage (ACID Transaction - Deducts Stock) */}
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <Package className="w-4 h-4 text-emerald-400" /> Spare Parts Consumed (Inventory Deduction)
+              <h4 className="font-serif text-sm font-semibold text-[#191815] dark:text-[#F3F1EB] flex items-center gap-2">
+                <Package className="w-4 h-4 text-[#5C5A54] dark:text-[#B4AFA6]" /> Spare Parts Consumed (Inventory Deduction)
               </h4>
               <button
                 type="button"
                 onClick={handleAddPart}
                 disabled={inStockParts.length === 0}
                 title={inStockParts.length === 0 ? 'All parts are currently out of stock' : 'Add an in-stock spare part'}
-                className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-45 disabled:cursor-not-allowed text-amber-400 border border-slate-700 text-xs flex items-center gap-1 font-medium cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] disabled:opacity-45 disabled:cursor-not-allowed text-[#191815] dark:text-[#F3F1EB] border border-[#DFDDD5] dark:border-[#3A3731] text-xs flex items-center gap-1.5 font-medium cursor-pointer transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" /> {inStockParts.length === 0 ? 'No Stock Available' : 'Add Part'}
               </button>
             </div>
 
             {selectedParts.length === 0 ? (
-              <div className="p-4 rounded-xl bg-slate-800/20 border border-dashed border-slate-800 text-center text-slate-500 text-xs">
+              <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-dashed border-[#DFDDD5] dark:border-[#3A3731] text-center text-[#85827A] dark:text-[#8C877E] text-xs">
                 {inventoryList.length > 0 && inStockParts.length === 0
                   ? 'All spare parts in inventory are currently out of stock and cannot be selected.'
                   : 'No spare parts used for this maintenance task. Click "Add Part" if parts were replaced.'}
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {selectedParts.map((item, idx) => {
                   const part = inventoryList.find((p) => p.id === item.part_id);
                   const isOutOfStock = !part || Number(part.quantity_on_hand) <= 0;
@@ -437,18 +508,20 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                   return (
                     <div
                       key={idx}
-                      className={`p-3 rounded-xl border flex flex-col sm:flex-row items-center gap-3 ${
+                      className={`p-3.5 rounded-xl border flex flex-col sm:flex-row items-center gap-3 ${
                         isOutOfStock || isStockInsufficient
-                          ? 'bg-rose-500/10 border-rose-500/40'
-                          : 'bg-slate-800/40 border-slate-700/60'
+                          ? 'bg-[#FDF2F2] dark:bg-[#2D1616] border-[#F5C6C4] dark:border-[#522525]'
+                          : 'bg-[#FAF9F6] dark:bg-[#1D1C19] border-[#EFECE6] dark:border-[#2A2824]'
                       }`}
                     >
                       <div className="flex-1 w-full">
-                        <label className="block text-[10px] font-mono text-slate-400 mb-0.5">Select Part (Out-of-stock items disabled)</label>
+                        <label className="block text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] mb-1">
+                          Select Part (Out-of-stock items disabled)
+                        </label>
                         <select
                           value={item.part_id}
                           onChange={(e) => handleUpdatePart(idx, Number(e.target.value), item.quantity_used)}
-                          className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs"
+                          className="w-full px-2.5 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] text-xs focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
                         >
                           {inventoryList.map((p) => {
                             const outOfStock = Number(p.quantity_on_hand) <= 0;
@@ -463,7 +536,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                           })}
                         </select>
                         {(isOutOfStock || isStockInsufficient) && (
-                          <span className="text-[10px] text-rose-400 font-mono mt-1 block">
+                          <span className="text-[11px] text-[#B42318] dark:text-[#FCA5A5] font-medium mt-1 block">
                             {isOutOfStock
                               ? 'Out of stock — select an available part or remove this row.'
                               : `Exceeds available stock (${part?.quantity_on_hand} ${part?.unit} on hand).`}
@@ -471,8 +544,8 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                         )}
                       </div>
 
-                      <div className="w-full sm:w-32">
-                        <label className="block text-[10px] font-mono text-slate-400 mb-0.5">Quantity</label>
+                      <div className="w-full sm:w-28">
+                        <label className="block text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] mb-1">Quantity</label>
                         <input
                           type="number"
                           min="1"
@@ -480,22 +553,22 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                           disabled={isOutOfStock}
                           value={item.quantity_used}
                           onChange={(e) => handleUpdatePart(idx, item.part_id, Math.max(1, parseInt(e.target.value) || 1))}
-                          className="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs font-mono disabled:opacity-50"
+                          className="w-full px-2.5 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] text-xs font-mono tabular-nums focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6] disabled:opacity-50"
                         />
                       </div>
 
-                      <div className="w-full sm:w-28 text-right font-mono">
+                      <div className="w-full sm:w-28 text-right">
                         {currentUser?.role === 'admin' ? (
                           <>
-                            <span className="block text-[10px] text-slate-400">Subtotal</span>
-                            <span className="text-emerald-400 font-bold">
+                            <span className="block text-[11px] text-[#85827A] dark:text-[#8C877E]">Subtotal</span>
+                            <span className="font-mono tabular-nums text-[#156B3E] dark:text-[#6EE7A8] font-semibold">
                               {part ? formatCurrency(part.unit_cost * item.quantity_used) : '$0.00'}
                             </span>
                           </>
                         ) : (
                           <>
-                            <span className="block text-[10px] text-slate-400">Bin Location</span>
-                            <span className="text-slate-300 font-semibold text-xs truncate block">
+                            <span className="block text-[11px] text-[#85827A] dark:text-[#8C877E]">Bin Location</span>
+                            <span className="text-[#191815] dark:text-[#F3F1EB] font-medium text-xs truncate block">
                               {part?.location_bin || 'Warehouse'}
                             </span>
                           </>
@@ -505,7 +578,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleRemovePart(idx)}
-                        className="p-1.5 text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
+                        className="p-1.5 rounded-lg text-[#85827A] dark:text-[#8C877E] hover:text-[#B42318] dark:hover:text-[#FCA5A5] hover:bg-[#FDF2F2] dark:hover:bg-[#3A1B1B] transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -518,33 +591,33 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
 
           {/* Section 4: Testing Verification, Restoration & Downtime */}
           <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Operational Restoration & Downtime
+            <h4 className="font-serif text-sm font-semibold text-[#191815] dark:text-[#F3F1EB] flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#156B3E] dark:text-[#6EE7A8]" /> Operational Restoration &amp; Downtime
             </h4>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-slate-800/40 border border-slate-800">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824]">
               <div>
-                <label className="block text-slate-400 font-mono text-[11px] mb-1">
+                <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-[11px] mb-1">
                   Equipment Restored to Service?
                 </label>
-                <div className="flex items-center gap-3 mt-1.5">
-                  <label className="flex items-center gap-1.5 cursor-pointer text-slate-200">
+                <div className="flex items-center gap-4 mt-2">
+                  <label className="flex items-center gap-1.5 cursor-pointer text-[#191815] dark:text-[#F3F1EB]">
                     <input
                       type="radio"
                       name="restored"
                       checked={equipmentRestored}
                       onChange={() => setEquipmentRestored(true)}
-                      className="accent-amber-500"
+                      className="accent-[#191815] dark:accent-[#F3F1EB]"
                     />
                     <span>Yes (Operational)</span>
                   </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer text-slate-200">
+                  <label className="flex items-center gap-1.5 cursor-pointer text-[#191815] dark:text-[#F3F1EB]">
                     <input
                       type="radio"
                       name="restored"
                       checked={!equipmentRestored}
                       onChange={() => setEquipmentRestored(false)}
-                      className="accent-amber-500"
+                      className="accent-[#191815] dark:accent-[#F3F1EB]"
                     />
                     <span>No (Fault persists)</span>
                   </label>
@@ -552,35 +625,36 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-slate-400 font-mono text-[11px] mb-1">
+                <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-[11px] mb-1">
                   Equipment Downtime (Hours)
                 </label>
                 <input
                   type="number"
+                  min="0"
                   step="0.5"
                   value={downtimeHours}
                   onChange={(e) => setDowntimeHours(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs font-mono"
+                  className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] text-xs font-mono tabular-nums focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-400 font-mono text-[11px] mb-1">
-                  Restoration Date & Time
+                <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-[11px] mb-1">
+                  Restoration Date &amp; Time
                 </label>
                 <input
                   type="text"
                   value={restorationTime}
                   onChange={(e) => setRestorationTime(e.target.value)}
                   placeholder="YYYY-MM-DD HH:MM:SS"
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs font-mono"
+                  className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] text-xs font-mono tabular-nums focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label className="block text-slate-400 font-mono text-[11px] mb-1">
+                <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1">
                   Additional Defects Discovered During Maintenance
                 </label>
                 <textarea
@@ -588,12 +662,12 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                   value={defectsDiscovered}
                   onChange={(e) => setDefectsDiscovered(e.target.value)}
                   placeholder="Any other defective components found (e.g. cracked conduit, worn seal)..."
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs"
+                  className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] text-xs focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-400 font-mono text-[11px] mb-1">
+                <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1">
                   Follow-up Recommendations
                 </label>
                 <textarea
@@ -601,7 +675,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                   value={followUpRecommendations}
                   onChange={(e) => setFollowUpRecommendations(e.target.value)}
                   placeholder="Recommended preventive intervals or replacement parts to reorder..."
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs"
+                  className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] text-xs focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
                 />
               </div>
             </div>
@@ -609,22 +683,22 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
 
           {/* Section 6: Photo Verification Attachments */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <ImageIcon className="w-4 h-4 text-cyan-400" /> Photo & Thermal Verification Attachments
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-serif text-sm font-semibold text-[#191815] dark:text-[#F3F1EB] flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-[#5C5A54] dark:text-[#B4AFA6]" /> Photo &amp; Thermal Verification Attachments
               </h4>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => handleAddPresetPhoto('before')}
-                  className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px]"
+                  className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#5C5A54] dark:text-[#B4AFA6] border border-[#DFDDD5] dark:border-[#3A3731] text-[11px] font-medium cursor-pointer transition-colors"
                 >
                   + Add IR Hotspot Scan (Before)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleAddPresetPhoto('after')}
-                  className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px]"
+                  className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#5C5A54] dark:text-[#B4AFA6] border border-[#DFDDD5] dark:border-[#3A3731] text-[11px] font-medium cursor-pointer transition-colors"
                 >
                   + Add Restored Scan (After)
                 </button>
@@ -633,28 +707,32 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Custom File Upload Option */}
-              <div className="p-4 rounded-xl border border-dashed border-slate-700 flex flex-col items-center justify-center text-center">
-                <Upload className="w-6 h-6 text-slate-400 mb-1" />
-                <span className="text-xs font-medium text-slate-300">Upload Site Photo from Device</span>
-                <span className="text-[10px] text-slate-500 mt-0.5">JPG, PNG, or SVG under 5MB</span>
+              <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-dashed border-[#DFDDD5] dark:border-[#3A3731] flex flex-col items-center justify-center text-center">
+                <Upload className="w-5 h-5 text-[#85827A] dark:text-[#8C877E] mb-1.5" />
+                <span className="text-xs font-medium text-[#191815] dark:text-[#F3F1EB]">Upload Site Photo from Device</span>
+                <span className="text-[11px] text-[#85827A] dark:text-[#8C877E] mt-0.5">JPG, PNG, or SVG under 5MB</span>
                 <input
                   type="file"
                   accept="image/*"
                   onChange={(e) => handleFileUpload(e, 'after_photo')}
-                  className="mt-2 text-[10px] text-slate-400 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-slate-800 file:text-slate-300"
+                  className="mt-2.5 text-[11px] text-[#5C5A54] dark:text-[#B4AFA6] file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border file:border-[#DFDDD5] dark:file:border-[#3A3731] file:bg-white dark:file:bg-[#2A2824] file:text-[#191815] dark:file:text-[#F3F1EB] file:font-medium file:cursor-pointer"
                 />
               </div>
 
               {/* Uploaded List */}
               {attachments.map((att, idx) => (
-                <div key={idx} className="p-3 rounded-xl bg-slate-800/40 border border-slate-700/60 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <img src={att.file_data} alt={att.file_name} className="w-12 h-10 object-cover rounded border border-slate-700" />
-                    <div>
-                      <span className="block font-medium text-slate-200 text-xs truncate max-w-[180px]">
+                <div key={idx} className="p-3 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <img
+                      src={att.file_data}
+                      alt={att.file_name}
+                      className="w-12 h-10 object-cover rounded-lg border border-[#E6E4DD] dark:border-[#302E2A] shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <span className="block font-medium text-[#191815] dark:text-[#F3F1EB] text-xs truncate max-w-[180px]">
                         {att.file_name}
                       </span>
-                      <span className="text-[10px] text-amber-400 uppercase font-mono">
+                      <span className="text-[10px] text-[#9A4E0B] dark:text-[#F6B966] uppercase font-mono font-medium">
                         {att.file_category.replace('_', ' ')}
                       </span>
                     </div>
@@ -662,7 +740,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setAttachments(attachments.filter((_, i) => i !== idx))}
-                    className="p-1 text-slate-400 hover:text-rose-400"
+                    className="p-1.5 rounded-lg text-[#85827A] dark:text-[#8C877E] hover:text-[#B42318] dark:hover:text-[#FCA5A5] hover:bg-[#FDF2F2] dark:hover:bg-[#3A1B1B] transition-colors cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -672,16 +750,16 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
           </div>
 
           {/* Footer Submit Bar */}
-          <div className="pt-4 border-t border-slate-800 flex items-center justify-between">
-            <div className="text-[11px] text-slate-400 font-mono">
+          <div className="pt-4 border-t border-[#EFECE6] dark:border-[#2A2824] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-[11px] text-[#85827A] dark:text-[#8C877E]">
               Submission triggers atomic inventory deduction and moves work order to Admin Review queue.
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs border border-slate-700"
+                className="px-4 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs border border-[#DFDDD5] dark:border-[#3A3731] cursor-pointer transition-colors"
               >
                 Cancel
               </button>
@@ -689,7 +767,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
               <button
                 type="submit"
                 disabled={loading}
-                className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-xs shadow-md transition-all flex items-center gap-1.5"
+                className="px-5 py-2 rounded-lg bg-[#156B3E] hover:bg-[#115732] disabled:opacity-50 text-white font-medium text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 {loading ? 'Committing Transaction...' : 'Submit Report for Admin Review'}
               </button>

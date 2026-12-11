@@ -19,6 +19,14 @@ import {
   IssueStatus,
 } from '../types';
 
+async function parseJsonResponse<T = any>(res: Response, fallbackError: string): Promise<T> {
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error((data && typeof data === 'object' && 'error' in data && (data as any).error) || fallbackError);
+  }
+  return data as T;
+}
+
 export const api = {
   // Auth
   login: async (usernameOrEmail: string, password?: string): Promise<{ user: User }> => {
@@ -40,43 +48,12 @@ export const api = {
       body: JSON.stringify({
         username: usernameOrEmail,
         email: usernameOrEmail,
-        password: password || '123456',
+        password: password ?? '',
       }),
     });
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.error || 'Login failed');
-    }
-    return res.json();
-  },
-
-  registerEmployee: async (data: {
-    full_name: string;
-    email: string;
-    password: string;
-    role?: 'employee' | 'manager' | 'site_engineer';
-    employee_id?: string;
-    department?: string;
-    phone?: string;
-  }): Promise<{ user: User; message: string }> => {
-    try {
-      if (await supabaseService.isTableReady('users')) {
-        return await supabaseService.registerEmployee(data);
-      }
-    } catch (err: any) {
-      if (err.code !== 'PGRST205') {
-        throw err;
-      }
-    }
-
-    const res = await fetch('/api/auth/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Registration failed');
     }
     return res.json();
   },
@@ -92,7 +69,7 @@ export const api = {
       }
     } catch {}
     const res = await fetch('/api/auth/users-list');
-    return res.json();
+    return parseJsonResponse<User[]>(res, 'Failed to load users list');
   },
 
   // Users
@@ -103,7 +80,7 @@ export const api = {
       }
     } catch {}
     const res = await fetch('/api/users');
-    return res.json();
+    return parseJsonResponse<User[]>(res, 'Failed to load users');
   },
 
   createUser: async (userData: any): Promise<any> => {
@@ -132,14 +109,16 @@ export const api = {
       if (await supabaseService.isTableReady('users')) {
         return await supabaseService.updateUserStatus(userId, status);
       }
-    } catch {}
+    } catch (err: any) {
+      if (err?.code !== 'PGRST205') throw err;
+    }
 
     const res = await fetch(`/api/users/${userId}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
     });
-    return res.json();
+    return parseJsonResponse(res, 'Failed to update user status');
   },
 
   deleteUser: async (userId: number): Promise<any> => {
@@ -173,7 +152,7 @@ export const api = {
     if (filters?.status) params.append('status', filters.status);
     if (filters?.search) params.append('search', filters.search);
     const res = await fetch(`/api/equipment?${params.toString()}`);
-    return res.json();
+    return parseJsonResponse<Equipment[]>(res, 'Failed to load equipment');
   },
 
   getEquipmentHistory: async (id: number): Promise<{
@@ -190,7 +169,7 @@ export const api = {
     } catch {}
 
     const res = await fetch(`/api/equipment/${id}/history`);
-    return res.json();
+    return parseJsonResponse(res, 'Failed to load equipment maintenance history');
   },
 
   createEquipment: async (data: any): Promise<any> => {
@@ -255,7 +234,7 @@ export const api = {
     if (filters?.search) params.append('search', filters.search);
     if (filters?.unassigned) params.append('unassigned', 'true');
     const res = await fetch(`/api/work-orders?${params.toString()}`);
-    return res.json();
+    return parseJsonResponse<WorkOrder[]>(res, 'Failed to load work orders');
   },
 
   getWorkOrder: async (id: number): Promise<WorkOrder> => {
@@ -374,22 +353,12 @@ export const api = {
   },
 
   acknowledgeAssignment: async (id: number, technician_id: number): Promise<any> => {
-    let supabaseResult = null;
     try {
       if (await supabaseService.isTableReady('work_orders')) {
-        supabaseResult = await supabaseService.acknowledgeAssignment(id, technician_id);
+        return await supabaseService.acknowledgeAssignment(id, technician_id);
       }
-    } catch (sbErr) {
-      console.warn('Supabase acknowledgeAssignment warning:', sbErr);
-    }
-
-    if (supabaseResult) {
-      fetch(`/api/work-orders/${id}/acknowledge`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ technician_id }),
-      }).catch(() => {});
-      return supabaseResult;
+    } catch (err: any) {
+      if (err?.code !== 'PGRST205') throw err;
     }
 
     const res = await fetch(`/api/work-orders/${id}/acknowledge`, {
@@ -397,30 +366,16 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ technician_id }),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Acknowledgment failed');
-    }
-    return res.json();
+    return parseJsonResponse(res, 'Acknowledgment failed');
   },
 
   startWork: async (id: number, technician_id: number): Promise<any> => {
-    let supabaseResult = null;
     try {
       if (await supabaseService.isTableReady('work_orders')) {
-        supabaseResult = await supabaseService.startWork(id, technician_id);
+        return await supabaseService.startWork(id, technician_id);
       }
-    } catch (sbErr) {
-      console.warn('Supabase startWork warning:', sbErr);
-    }
-
-    if (supabaseResult) {
-      fetch(`/api/work-orders/${id}/start`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ technician_id }),
-      }).catch(() => {});
-      return supabaseResult;
+    } catch (err: any) {
+      if (err?.code !== 'PGRST205') throw err;
     }
 
     const res = await fetch(`/api/work-orders/${id}/start`, {
@@ -428,30 +383,16 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ technician_id }),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Failed to start work');
-    }
-    return res.json();
+    return parseJsonResponse(res, 'Failed to start work');
   },
 
   holdWork: async (id: number, user_id: number, reason: string): Promise<any> => {
-    let supabaseResult = null;
     try {
       if (await supabaseService.isTableReady('work_orders')) {
-        supabaseResult = await supabaseService.holdWork(id, user_id, reason);
+        return await supabaseService.holdWork(id, user_id, reason);
       }
-    } catch (sbErr) {
-      console.warn('Supabase holdWork warning:', sbErr);
-    }
-
-    if (supabaseResult) {
-      fetch(`/api/work-orders/${id}/hold`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id, reason }),
-      }).catch(() => {});
-      return supabaseResult;
+    } catch (err: any) {
+      if (err?.code !== 'PGRST205') throw err;
     }
 
     const res = await fetch(`/api/work-orders/${id}/hold`, {
@@ -459,29 +400,16 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ user_id, reason }),
     });
-    return res.json();
+    return parseJsonResponse(res, 'Failed to place work order on hold');
   },
 
   submitMaintenanceReport: async (id: number, reportData: any): Promise<any> => {
-    let supabaseResult = null;
-    let supabaseError: any = null;
-
     try {
       if (await supabaseService.isTableReady('work_orders')) {
-        supabaseResult = await supabaseService.submitMaintenanceReport(id, reportData);
+        return await supabaseService.submitMaintenanceReport(id, reportData);
       }
-    } catch (e: any) {
-      supabaseError = e;
-      console.warn('Supabase submitMaintenanceReport warning:', e);
-    }
-
-    if (supabaseResult) {
-      fetch(`/api/work-orders/${id}/submit-report`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reportData),
-      }).catch(() => {});
-      return supabaseResult;
+    } catch (err: any) {
+      if (err?.code !== 'PGRST205') throw err;
     }
 
     const res = await fetch(`/api/work-orders/${id}/submit-report`, {
@@ -489,33 +417,16 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(reportData),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || supabaseError?.message || 'Failed to submit report');
-    }
-    return res.json();
+    return parseJsonResponse(res, 'Failed to submit report');
   },
 
   reviewReport: async (id: number, reviewer_id: number, action: 'approved' | 'revision_required', review_comments?: string): Promise<any> => {
-    let supabaseResult = null;
-    let supabaseError: any = null;
-
     try {
       if (await supabaseService.isTableReady('work_orders')) {
-        supabaseResult = await supabaseService.reviewReport(id, reviewer_id, action, review_comments);
+        return await supabaseService.reviewReport(id, reviewer_id, action, review_comments);
       }
     } catch (err: any) {
-      supabaseError = err;
-      console.warn('Supabase reviewReport warning:', err);
-    }
-
-    if (supabaseResult) {
-      fetch(`/api/work-orders/${id}/review`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reviewer_id, action, review_comments }),
-      }).catch(() => {});
-      return supabaseResult;
+      if (err?.code !== 'PGRST205') throw err;
     }
 
     const res = await fetch(`/api/work-orders/${id}/review`, {
@@ -523,33 +434,16 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ reviewer_id, action, review_comments }),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || supabaseError?.message || 'Review failed');
-    }
-    return res.json();
+    return parseJsonResponse(res, 'Review failed');
   },
 
   closeWorkOrder: async (id: number, user_id: number, notes?: string): Promise<any> => {
-    let supabaseResult = null;
-    let supabaseError: any = null;
-
     try {
       if (await supabaseService.isTableReady('work_orders')) {
-        supabaseResult = await supabaseService.closeWorkOrder(id, user_id, notes);
+        return await supabaseService.closeWorkOrder(id, user_id, notes);
       }
     } catch (err: any) {
-      supabaseError = err;
-      console.warn('Supabase closeWorkOrder warning:', err);
-    }
-
-    if (supabaseResult) {
-      fetch(`/api/work-orders/${id}/close`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id, notes }),
-      }).catch(() => {});
-      return supabaseResult;
+      if (err?.code !== 'PGRST205') throw err;
     }
 
     const res = await fetch(`/api/work-orders/${id}/close`, {
@@ -557,7 +451,7 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ user_id, notes }),
     });
-    return res.json();
+    return parseJsonResponse(res, 'Failed to close work order');
   },
 
   // Daily Activity Monitoring
@@ -591,7 +485,7 @@ export const api = {
     if (filters?.status) params.append('status', filters.status);
     if (filters?.location) params.append('location', filters.location);
     const res = await fetch(`/api/daily-activity?${params.toString()}`);
-    return res.json();
+    return parseJsonResponse(res, 'Failed to load daily activity');
   },
 
   // Inventory
@@ -603,73 +497,41 @@ export const api = {
     } catch {}
 
     const res = await fetch('/api/inventory');
-    return res.json();
+    return parseJsonResponse(res, 'Failed to load inventory');
   },
 
   receiveInventory: async (data: { part_id: number; quantity: number; unit_cost?: number; performed_by_id: number; notes?: string }): Promise<any> => {
-    let supabaseResult = null;
-    let supabaseError = null;
-
     try {
       if (await supabaseService.isTableReady('parts_inventory')) {
-        supabaseResult = await supabaseService.receiveInventory(data);
+        return await supabaseService.receiveInventory(data);
       }
     } catch (err: any) {
-      supabaseError = err;
-      console.warn('Supabase receiveInventory failed:', err);
+      if (err?.code !== 'PGRST205') throw err;
     }
 
-    try {
-      const res = await fetch('/api/inventory/receive', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      });
-
-      if (!res.ok && !supabaseResult) {
-        const err = await res.json();
-        throw new Error(err.error || 'Failed to receive inventory');
-      }
-
-      const localResult = res.ok ? await res.json() : null;
-      return supabaseResult || localResult;
-    } catch (localErr) {
-      if (supabaseResult) return supabaseResult;
-      throw (supabaseError || localErr);
-    }
+    const res = await fetch('/api/inventory/receive', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    return parseJsonResponse(res, 'Failed to receive inventory');
   },
 
   adjustInventory: async (data: { part_id: number; new_quantity: number; performed_by_id: number; notes?: string }): Promise<any> => {
-    let supabaseResult = null;
-    let supabaseError = null;
-
     try {
       if (await supabaseService.isTableReady('parts_inventory')) {
-        supabaseResult = await supabaseService.adjustInventory(data);
+        return await supabaseService.adjustInventory(data);
       }
     } catch (err: any) {
-      supabaseError = err;
-      console.warn('Supabase adjustInventory failed:', err);
+      if (err?.code !== 'PGRST205') throw err;
     }
 
-    try {
-      const res = await fetch('/api/inventory/adjust', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      });
-
-      if (!res.ok && !supabaseResult) {
-        const err = await res.json();
-        throw new Error(err.error || 'Failed to adjust inventory');
-      }
-
-      const localResult = res.ok ? await res.json() : null;
-      return supabaseResult || localResult;
-    } catch (localErr) {
-      if (supabaseResult) return supabaseResult;
-      throw (supabaseError || localErr);
-    }
+    const res = await fetch('/api/inventory/adjust', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    return parseJsonResponse(res, 'Failed to adjust inventory');
   },
 
   getInventoryTransactions: async (): Promise<InventoryTransaction[]> => {
@@ -680,7 +542,7 @@ export const api = {
     } catch {}
 
     const res = await fetch('/api/inventory/transactions');
-    return res.json();
+    return parseJsonResponse<InventoryTransaction[]>(res, 'Failed to load inventory transactions');
   },
 
   // Schedules & Checklists
@@ -750,7 +612,7 @@ export const api = {
 
     const url = userId ? `/api/notifications?userId=${userId}` : '/api/notifications';
     const res = await fetch(url);
-    return res.json();
+    return parseJsonResponse<NotificationItem[]>(res, 'Failed to load notifications');
   },
 
   markNotificationRead: async (id: number): Promise<any> => {
@@ -794,7 +656,7 @@ export const api = {
     if (filters?.action) params.append('action', filters.action);
     if (filters?.limit) params.append('limit', String(filters.limit));
     const res = await fetch(`/api/audit-logs?${params.toString()}`);
-    return res.json();
+    return parseJsonResponse<AuditLogItem[]>(res, 'Failed to load audit logs');
   },
 
   deleteAuditLog: async (id: number): Promise<any> => {
@@ -840,7 +702,7 @@ export const api = {
     if (startDate) params.append('startDate', startDate);
     if (endDate) params.append('endDate', endDate);
     const res = await fetch(`/api/reports/data?${params.toString()}`);
-    return res.json();
+    return parseJsonResponse(res, 'Failed to load reports data');
   },
 
   // ACID Tests
@@ -856,7 +718,7 @@ export const api = {
     } catch {}
 
     const res = await fetch('/api/acid-tests/run', { method: 'POST' });
-    return res.json();
+    return parseJsonResponse(res, 'Failed to run ACID compliance tests');
   },
 
   // Work Order Collaborators (Group Repairs)

@@ -39,6 +39,23 @@ export function formatPHTDate(dateInput?: string | null): string {
 }
 
 /**
+ * Returns YYYY-MM-DD in Philippine Standard Time (Asia/Manila, UTC+8)
+ */
+export function getPHTDateString(daysAgo: number = 0): string {
+  const target = new Date(Date.now() - daysAgo * 86400000);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(target);
+  const year = parts.find((p) => p.type === 'year')?.value || String(target.getUTCFullYear());
+  const month = parts.find((p) => p.type === 'month')?.value || '01';
+  const day = parts.find((p) => p.type === 'day')?.value || '01';
+  return `${year}-${month}-${day}`;
+}
+
+/**
  * Currency formatter (USD & PHP representation)
  */
 export function formatCurrency(amount: number = 0): string {
@@ -50,32 +67,87 @@ export function formatCurrency(amount: number = 0): string {
 }
 
 /**
- * Work Order Status Badges & Colors
+ * Work Order Status Badges & Colors (High-contrast Editorial Light & Dark Tokens)
  */
 export function getStatusBadge(status: string): { label: string; bg: string; text: string; border: string } {
   switch (status) {
     case 'open':
-      return { label: 'Open', bg: 'bg-slate-500/10', text: 'text-slate-400', border: 'border-slate-500/30' };
+      return {
+        label: 'Open',
+        bg: 'bg-[#F4F3EF] dark:bg-[#2A2825]',
+        text: 'text-[#57544D] dark:text-[#C7C3BA]',
+        border: 'border-[#E2E0D8] dark:border-[#3D3A35]',
+      };
     case 'assigned':
-      return { label: 'Assigned', bg: 'bg-blue-500/10', text: 'text-blue-400', border: 'border-blue-500/30' };
+      return {
+        label: 'Assigned',
+        bg: 'bg-[#EFF5FF] dark:bg-[#142238]',
+        text: 'text-[#1E4E8C] dark:text-[#93C5FD]',
+        border: 'border-[#C9DDFB] dark:border-[#243D63]',
+      };
     case 'acknowledged':
-      return { label: 'Acknowledged', bg: 'bg-cyan-500/10', text: 'text-cyan-400', border: 'border-cyan-500/30' };
+      return {
+        label: 'Acknowledged',
+        bg: 'bg-[#EEF7F9] dark:bg-[#12272F]',
+        text: 'text-[#155E75] dark:text-[#67E8F9]',
+        border: 'border-[#C2E3EC] dark:border-[#1E4452]',
+      };
     case 'in_progress':
-      return { label: 'In Progress', bg: 'bg-amber-500/10', text: 'text-amber-400', border: 'border-amber-500/30' };
+      return {
+        label: 'In Progress',
+        bg: 'bg-[#FEF7EC] dark:bg-[#2B1F11]',
+        text: 'text-[#9A4E0B] dark:text-[#F6B966]',
+        border: 'border-[#F4D9B0] dark:border-[#4D3418]',
+      };
     case 'on_hold':
-      return { label: 'On Hold', bg: 'bg-purple-500/10', text: 'text-purple-400', border: 'border-purple-500/30' };
+      return {
+        label: 'On Hold',
+        bg: 'bg-[#F5F2FF] dark:bg-[#23193A]',
+        text: 'text-[#5B21B6] dark:text-[#C4B5FD]',
+        border: 'border-[#DDD6FE] dark:border-[#3D2B66]',
+      };
     case 'completed_pending_review':
-      return { label: 'Pending Review', bg: 'bg-orange-500/10', text: 'text-orange-400', border: 'border-orange-500/30' };
+      return {
+        label: 'Pending Review',
+        bg: 'bg-[#FFF4EB] dark:bg-[#2E1A11]',
+        text: 'text-[#9A3412] dark:text-[#FDBA8C]',
+        border: 'border-[#F8D0B3] dark:border-[#522D1C]',
+      };
     case 'revision_required':
-      return { label: 'Revision Required', bg: 'bg-rose-500/10', text: 'text-rose-400', border: 'border-rose-500/30' };
+      return {
+        label: 'Revision Required',
+        bg: 'bg-[#FDF2F2] dark:bg-[#2D1616]',
+        text: 'text-[#B42318] dark:text-[#FCA5A5]',
+        border: 'border-[#F5C6C4] dark:border-[#522525]',
+      };
     case 'approved':
-      return { label: 'Approved', bg: 'bg-emerald-500/10', text: 'text-emerald-400', border: 'border-emerald-500/30' };
+      return {
+        label: 'Approved',
+        bg: 'bg-[#EEF8F2] dark:bg-[#13291D]',
+        text: 'text-[#156B3E] dark:text-[#6EE7A8]',
+        border: 'border-[#C5E8D4] dark:border-[#1F4A33]',
+      };
     case 'closed':
-      return { label: 'Closed', bg: 'bg-teal-500/10', text: 'text-teal-400', border: 'border-teal-500/30' };
+      return {
+        label: 'Closed',
+        bg: 'bg-[#EDF7F5] dark:bg-[#122926]',
+        text: 'text-[#115E59] dark:text-[#5EEAD4]',
+        border: 'border-[#BFE3DC] dark:border-[#1E4742]',
+      };
     case 'cancelled':
-      return { label: 'Cancelled', bg: 'bg-zinc-500/10', text: 'text-zinc-400', border: 'border-zinc-500/30' };
+      return {
+        label: 'Cancelled',
+        bg: 'bg-[#F3F2EE] dark:bg-[#262522]',
+        text: 'text-[#716E67] dark:text-[#9E9990]',
+        border: 'border-[#E0DED6] dark:border-[#383631]',
+      };
     default:
-      return { label: status, bg: 'bg-slate-500/10', text: 'text-slate-400', border: 'border-slate-500/30' };
+      return {
+        label: status,
+        bg: 'bg-[#F4F3EF] dark:bg-[#2A2825]',
+        text: 'text-[#57544D] dark:text-[#C7C3BA]',
+        border: 'border-[#E2E0D8] dark:border-[#3D3A35]',
+      };
   }
 }
 
@@ -85,15 +157,15 @@ export function getStatusBadge(status: string): { label: string; bg: string; tex
 export function getPriorityBadge(priority: string): { label: string; bg: string; text: string; dot: string } {
   switch (priority) {
     case 'critical':
-      return { label: 'Critical', bg: 'bg-red-500/10', text: 'text-red-400', dot: 'bg-red-500' };
+      return { label: 'Critical', bg: 'bg-[#FDF2F2] dark:bg-[#2D1616]', text: 'text-[#B42318] dark:text-[#FCA5A5]', dot: 'bg-[#DC2626] dark:bg-[#F87171]' };
     case 'high':
-      return { label: 'High', bg: 'bg-orange-500/10', text: 'text-orange-400', dot: 'bg-orange-500' };
+      return { label: 'High', bg: 'bg-[#FFF4EB] dark:bg-[#2E1A11]', text: 'text-[#9A3412] dark:text-[#FDBA8C]', dot: 'bg-[#EA580C] dark:bg-[#FB923C]' };
     case 'medium':
-      return { label: 'Medium', bg: 'bg-amber-500/10', text: 'text-amber-400', dot: 'bg-amber-500' };
+      return { label: 'Medium', bg: 'bg-[#FEF7EC] dark:bg-[#2B1F11]', text: 'text-[#9A4E0B] dark:text-[#F6B966]', dot: 'bg-[#D97706] dark:bg-[#FBBF24]' };
     case 'low':
-      return { label: 'Low', bg: 'bg-emerald-500/10', text: 'text-emerald-400', dot: 'bg-emerald-500' };
+      return { label: 'Low', bg: 'bg-[#EEF8F2] dark:bg-[#13291D]', text: 'text-[#156B3E] dark:text-[#6EE7A8]', dot: 'bg-[#16A34A] dark:bg-[#4ADE80]' };
     default:
-      return { label: priority, bg: 'bg-slate-500/10', text: 'text-slate-400', dot: 'bg-slate-500' };
+      return { label: priority, bg: 'bg-[#F4F3EF] dark:bg-[#2A2825]', text: 'text-[#57544D] dark:text-[#C7C3BA]', dot: 'bg-[#85827A] dark:bg-[#9E9990]' };
   }
 }
 
@@ -103,14 +175,14 @@ export function getPriorityBadge(priority: string): { label: string; bg: string;
 export function getEquipmentStatusBadge(status: string): { label: string; bg: string; text: string; dot: string } {
   switch (status) {
     case 'operational':
-      return { label: 'Operational', bg: 'bg-emerald-500/10', text: 'text-emerald-400', dot: 'bg-emerald-400' };
+      return { label: 'Operational', bg: 'bg-[#EEF8F2] dark:bg-[#13291D]', text: 'text-[#156B3E] dark:text-[#6EE7A8]', dot: 'bg-[#16A34A] dark:bg-[#4ADE80]' };
     case 'under_maintenance':
-      return { label: 'Under Maintenance', bg: 'bg-amber-500/10', text: 'text-amber-400', dot: 'bg-amber-400' };
+      return { label: 'Under Maintenance', bg: 'bg-[#FEF7EC] dark:bg-[#2B1F11]', text: 'text-[#9A4E0B] dark:text-[#F6B966]', dot: 'bg-[#D97706] dark:bg-[#FBBF24]' };
     case 'faulty':
-      return { label: 'Faulty', bg: 'bg-red-500/10', text: 'text-red-400', dot: 'bg-red-500' };
+      return { label: 'Faulty', bg: 'bg-[#FDF2F2] dark:bg-[#2D1616]', text: 'text-[#B42318] dark:text-[#FCA5A5]', dot: 'bg-[#DC2626] dark:bg-[#F87171]' };
     case 'decommissioned':
-      return { label: 'Decommissioned', bg: 'bg-zinc-500/10', text: 'text-zinc-400', dot: 'bg-zinc-500' };
+      return { label: 'Decommissioned', bg: 'bg-[#F3F2EE] dark:bg-[#262522]', text: 'text-[#716E67] dark:text-[#9E9990]', dot: 'bg-[#85827A] dark:bg-[#8C877E]' };
     default:
-      return { label: status, bg: 'bg-slate-500/10', text: 'text-slate-400', dot: 'bg-slate-500' };
+      return { label: status, bg: 'bg-[#F4F3EF] dark:bg-[#2A2825]', text: 'text-[#57544D] dark:text-[#C7C3BA]', dot: 'bg-[#85827A] dark:bg-[#9E9990]' };
   }
 }

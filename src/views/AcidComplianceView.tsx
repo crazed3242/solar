@@ -8,9 +8,7 @@ import {
   Lock,
   Layers,
   Save,
-  Clock,
-  FileCode,
-  AlertTriangle
+  AlertTriangle,
 } from 'lucide-react';
 import { ACIDTestResult } from '../types';
 import { api } from '../services/api';
@@ -40,17 +38,12 @@ export const AcidComplianceView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E6E4DD] dark:border-[#302E2A]">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold text-slate-100 tracking-tight">
-              ACID Transaction Compliance & Concurrency Test Suite
-            </h2>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/10 text-amber-400 border border-amber-500/30 font-bold">
-              System Section 10 Verification
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#191815] dark:text-[#F3F1EB] tracking-tight">
+            ACID Compliance & Concurrency Suite
+          </h1>
+          <p className="text-sm text-[#5C5A54] dark:text-[#B4AFA6] mt-1 max-w-2xl">
             Live programmatic verification of Atomicity, Consistency, Isolation, and Durability guarantees running directly against the relational database engine.
           </p>
         </div>
@@ -58,20 +51,20 @@ export const AcidComplianceView: React.FC = () => {
         <button
           onClick={handleRunTests}
           disabled={running}
-          className="px-4 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-md transition-all shrink-0"
+          className="px-4 py-2.5 rounded-lg bg-[#191815] dark:bg-[#F3F1EB] hover:bg-[#2F2D28] dark:hover:bg-[#E2DFD7] disabled:opacity-50 text-white dark:text-[#191815] font-medium text-xs flex items-center gap-2 transition-colors shrink-0 cursor-pointer whitespace-nowrap"
         >
-          <Play className="w-4 h-4 fill-slate-950" />
-          {running ? 'Executing Verification Tests...' : 'Run Live ACID Verification Suite'}
+          <Play className="w-3.5 h-3.5 fill-current" />
+          {running ? 'Executing Verification Tests...' : 'Run Live ACID Verification'}
         </button>
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs flex items-center justify-between gap-3">
+        <div className="px-4 py-3 rounded-xl bg-[#FDF2F2] dark:bg-[#2D1616] border border-[#F5C6C4] dark:border-[#522525] text-[#B42318] dark:text-[#FCA5A5] text-sm flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
-          <button onClick={() => setError(null)} className="text-[11px] font-mono opacity-80 hover:opacity-100 cursor-pointer">
+          <button onClick={() => setError(null)} className="text-xs font-medium underline underline-offset-2 cursor-pointer shrink-0">
             Dismiss
           </button>
         </div>
@@ -79,160 +72,159 @@ export const AcidComplianceView: React.FC = () => {
 
       {/* 4 Pillars Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-xl bg-slate-850 border border-slate-800 space-y-2 text-xs">
-          <div className="flex items-center gap-2 text-amber-400 font-bold">
-            <ShieldCheck className="w-4 h-4" /> A — Atomicity
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] space-y-2.5 text-xs">
+          <div className="flex items-center gap-2 text-[#191815] dark:text-[#F3F1EB] font-semibold">
+            <ShieldCheck className="w-4 h-4 text-[#B45309] dark:text-[#F5B041]" /> A — Atomicity
           </div>
-          <p className="text-slate-300 text-[11px] leading-relaxed">
-            All operations in a maintenance report submission (report row, inventory part deductions, status transitions, cost calculations) commit together or roll back completely upon error.
+          <p className="text-[#5C5A54] dark:text-[#B4AFA6] leading-relaxed">
+            All operations in a maintenance report submission commit together or roll back completely upon error.
           </p>
-          <div className="text-[10px] font-mono text-slate-500">
-            Mechanism: <span className="text-slate-300">db.transaction()</span>
+          <div className="text-[11px] font-mono text-[#85827A] dark:text-[#8C877E] pt-1 border-t border-[#EFECE6] dark:border-[#2A2824]">
+            db.transaction()
           </div>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-850 border border-slate-800 space-y-2 text-xs">
-          <div className="flex items-center gap-2 text-cyan-400 font-bold">
-            <Layers className="w-4 h-4" /> C — Consistency
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] space-y-2.5 text-xs">
+          <div className="flex items-center gap-2 text-[#191815] dark:text-[#F3F1EB] font-semibold">
+            <Layers className="w-4 h-4 text-[#1E4E8C] dark:text-[#93C5FD]" /> C — Consistency
           </div>
-          <p className="text-slate-300 text-[11px] leading-relaxed">
-            Enforces strict constraints: non-negative inventory quantities, valid foreign keys for equipment and authorized technicians, and valid status transition state machines.
+          <p className="text-[#5C5A54] dark:text-[#B4AFA6] leading-relaxed">
+            Enforces strict constraints: non-negative inventory quantities, valid foreign keys, and valid state transitions.
           </p>
-          <div className="text-[10px] font-mono text-slate-500">
-            Mechanism: <span className="text-slate-300">CHECK & FOREIGN KEY constraints</span>
+          <div className="text-[11px] font-mono text-[#85827A] dark:text-[#8C877E] pt-1 border-t border-[#EFECE6] dark:border-[#2A2824]">
+            CHECK & FOREIGN KEY
           </div>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-850 border border-slate-800 space-y-2 text-xs">
-          <div className="flex items-center gap-2 text-purple-400 font-bold">
-            <Lock className="w-4 h-4" /> I — Isolation
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] space-y-2.5 text-xs">
+          <div className="flex items-center gap-2 text-[#191815] dark:text-[#F3F1EB] font-semibold">
+            <Lock className="w-4 h-4 text-[#5B21B6] dark:text-[#C4B5FD]" /> I — Isolation
           </div>
-          <p className="text-slate-300 text-[11px] leading-relaxed">
-            Concurrent technician requests issuing identical remaining stock cannot produce race conditions or oversell parts. Transactions execute in serializable isolation.
+          <p className="text-[#5C5A54] dark:text-[#B4AFA6] leading-relaxed">
+            Concurrent technician requests issuing identical remaining stock cannot produce race conditions or oversell parts.
           </p>
-          <div className="text-[10px] font-mono text-slate-500">
-            Mechanism: <span className="text-slate-300">SQLite WAL immediate serialization</span>
+          <div className="text-[11px] font-mono text-[#85827A] dark:text-[#8C877E] pt-1 border-t border-[#EFECE6] dark:border-[#2A2824]">
+            Serializable WAL Isolation
           </div>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-850 border border-slate-800 space-y-2 text-xs">
-          <div className="flex items-center gap-2 text-emerald-400 font-bold">
-            <Save className="w-4 h-4" /> D — Durability
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] space-y-2.5 text-xs">
+          <div className="flex items-center gap-2 text-[#191815] dark:text-[#F3F1EB] font-semibold">
+            <Save className="w-4 h-4 text-[#156B3E] dark:text-[#6EE7A8]" /> D — Durability
           </div>
-          <p className="text-slate-300 text-[11px] leading-relaxed">
-            Committed maintenance records and inventory logs are flushed to write-ahead logs (WAL) on disk, surviving server restarts and network disconnections without data loss.
+          <p className="text-[#5C5A54] dark:text-[#B4AFA6] leading-relaxed">
+            Committed maintenance records and inventory logs are flushed to write-ahead logs on disk without data loss.
           </p>
-          <div className="text-[10px] font-mono text-slate-500">
-            Mechanism: <span className="text-slate-300">WAL mode & synchronous checkpoints</span>
+          <div className="text-[11px] font-mono text-[#85827A] dark:text-[#8C877E] pt-1 border-t border-[#EFECE6] dark:border-[#2A2824]">
+            WAL & Synchronous Checkpoints
           </div>
         </div>
       </div>
 
       {/* Live Test Results Display */}
       {testResponse ? (
-        <div className="p-5 rounded-2xl bg-slate-850 border border-slate-800 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div className="flex items-center gap-2">
-              <span className={`w-3 h-3 rounded-full ${testResponse.allPassed ? 'bg-emerald-400' : 'bg-rose-400'}`} />
-              <h3 className="font-bold text-sm text-slate-100">
-                Test Execution Results ({testResponse.testResults.length} Tests Completed)
-              </h3>
+        <section className="rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#EFECE6] dark:border-[#2A2824] flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className={`w-2.5 h-2.5 rounded-full ${testResponse.allPassed ? 'bg-[#156B3E]' : 'bg-[#B42318]'}`} />
+              <h2 className="font-serif text-lg font-semibold text-[#191815] dark:text-[#F3F1EB]">
+                Test Execution Results ({testResponse.testResults.length} completed)
+              </h2>
             </div>
-            <span className="font-mono text-xs text-slate-400">
-              Execution Time: {testResponse.timestamp} PHT
+            <span className="font-mono text-xs text-[#85827A] dark:text-[#8C877E] tabular-nums">
+              {testResponse.timestamp} PHT
             </span>
           </div>
 
-          <div className="space-y-3">
+          <div className="divide-y divide-[#EFECE6] dark:divide-[#2A2824]">
             {testResponse.testResults.map((t, idx) => (
-              <div
-                key={idx}
-                className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2 text-xs"
-              >
-                <div className="flex items-center justify-between">
+              <div key={idx} className="p-5 space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     {t.status === 'PASSED' ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                      <CheckCircle2 className="w-4 h-4 text-[#156B3E] dark:text-[#6EE7A8] shrink-0" />
                     ) : (
-                      <XCircle className="w-4 h-4 text-rose-400" />
+                      <XCircle className="w-4 h-4 text-[#B42318] dark:text-[#FCA5A5] shrink-0" />
                     )}
-                    <span className="font-bold text-slate-100">{t.testName}</span>
+                    <span className="font-semibold text-sm text-[#191815] dark:text-[#F3F1EB]">{t.testName}</span>
                   </div>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                    t.status === 'PASSED' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-400'
-                  }`}>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-medium border ${
+                      t.status === 'PASSED'
+                        ? 'bg-[#EEF8F2] dark:bg-[#13291D] text-[#156B3E] dark:text-[#6EE7A8] border-[#C5E8D4] dark:border-[#1F4A33]'
+                        : 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]'
+                    }`}
+                  >
                     {t.status}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 font-mono text-[11px] p-2.5 rounded bg-slate-950/60 border border-slate-800/80">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824] font-mono text-[11px]">
                   <div>
-                    <span className="text-slate-500 block text-[10px] uppercase">Initial State:</span>
-                    <span className="text-slate-300">{t.initialState}</span>
+                    <span className="text-[#85827A] dark:text-[#8C877E] block text-[10px] font-sans font-medium mb-0.5">Initial State</span>
+                    <span className="text-[#191815] dark:text-[#F3F1EB]">{t.initialState}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500 block text-[10px] uppercase">Action Under Test:</span>
-                    <span className="text-amber-400">{t.simulatedAction}</span>
+                    <span className="text-[#85827A] dark:text-[#8C877E] block text-[10px] font-sans font-medium mb-0.5">Action Under Test</span>
+                    <span className="text-[#B45309] dark:text-[#F5B041]">{t.simulatedAction}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500 block text-[10px] uppercase">Verified Final State:</span>
-                    <span className="text-emerald-400 font-bold">{t.finalState}</span>
+                    <span className="text-[#85827A] dark:text-[#8C877E] block text-[10px] font-sans font-medium mb-0.5">Verified Final State</span>
+                    <span className="text-[#156B3E] dark:text-[#6EE7A8] font-medium">{t.finalState}</span>
                   </div>
                 </div>
 
-                <p className="text-slate-400 text-[11px] leading-relaxed">
-                  {t.explanation}
-                </p>
+                <p className="text-[#5C5A54] dark:text-[#B4AFA6] leading-relaxed">{t.explanation}</p>
               </div>
             ))}
           </div>
-        </div>
+        </section>
       ) : (
-        <div className="p-12 rounded-2xl bg-slate-850 border border-dashed border-slate-800 text-center text-slate-400 text-xs space-y-2">
-          <DatabaseZap className="w-8 h-8 mx-auto text-amber-400" />
-          <p className="font-semibold text-slate-200">ACID Test Runner Ready</p>
-          <p className="text-slate-500 max-w-md mx-auto">
-            Click "Run Live ACID Verification Suite" above to trigger transactions against the backend SQLite engine and verify atomicity rollback, constraint consistency, concurrency isolation, and WAL durability.
+        <div className="p-14 rounded-2xl bg-white dark:bg-[#22211E] border border-dashed border-[#DFDDD5] dark:border-[#3A3731] text-center space-y-2">
+          <DatabaseZap className="w-7 h-7 mx-auto text-[#85827A] dark:text-[#8C877E]" />
+          <p className="font-serif text-lg font-semibold text-[#191815] dark:text-[#F3F1EB]">ACID Test Runner Ready</p>
+          <p className="text-xs text-[#5C5A54] dark:text-[#B4AFA6] max-w-md mx-auto leading-relaxed">
+            Click &ldquo;Run Live ACID Verification&rdquo; above to execute transactions against the backend engine and verify atomicity rollback, constraint consistency, concurrency isolation, and WAL durability.
           </p>
         </div>
       )}
 
       {/* Database Schema & Technical Architecture Documentation */}
-      <div className="p-5 rounded-2xl bg-slate-850 border border-slate-800 space-y-3 text-xs">
-        <h3 className="font-bold text-xs uppercase tracking-wider text-slate-200 flex items-center gap-2">
-          <FileCode className="w-4 h-4 text-cyan-400" /> Relational Schema & ACID Transaction Logic Architecture
-        </h3>
+      <section className="p-6 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] space-y-4">
+        <h2 className="font-serif text-lg font-semibold text-[#191815] dark:text-[#F3F1EB]">
+          Relational Schema & Transaction Architecture
+        </h2>
 
-        <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 font-mono text-[11px] text-slate-300 space-y-2 leading-relaxed">
+        <div className="p-5 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824] text-xs text-[#5C5A54] dark:text-[#B4AFA6] space-y-3.5 leading-relaxed">
           <div>
-            <strong className="text-amber-400">1. Atomic Part Issuance & Maintenance Submission:</strong>
-            <p className="text-slate-400 mt-0.5">
-              Executed in a single <code className="text-cyan-400">db.transaction()</code>. When parts are consumed in <code className="text-cyan-400">/api/work-orders/:id/submit-report</code>, the engine queries the current balance. If available stock &lt; quantity requested, an error is thrown, immediately unwinding all uncommitted modifications to <code className="text-slate-200">work_orders</code>, <code className="text-slate-200">work_order_parts</code>, and <code className="text-slate-200">inventory_transactions</code>.
+            <strong className="text-[#191815] dark:text-[#F3F1EB] font-semibold">1. Atomic Part Issuance & Maintenance Submission</strong>
+            <p className="mt-0.5">
+              Executed in a single <code className="font-mono text-[#B45309] dark:text-[#F5B041]">db.transaction()</code>. When parts are consumed in <code className="font-mono text-[#191815] dark:text-[#F3F1EB]">/api/work-orders/:id/submit-report</code>, the engine queries the current balance. If available stock is below the requested quantity, an error is thrown, unwinding all uncommitted modifications to <code className="font-mono text-[#191815] dark:text-[#F3F1EB]">work_orders</code>, <code className="font-mono text-[#191815] dark:text-[#F3F1EB]">work_order_parts</code>, and <code className="font-mono text-[#191815] dark:text-[#F3F1EB]">inventory_transactions</code>.
             </p>
           </div>
 
           <div>
-            <strong className="text-amber-400">2. Invariant Consistency Constraints:</strong>
-            <p className="text-slate-400 mt-0.5">
-              The table <code className="text-cyan-400">parts_inventory</code> defines <code className="text-cyan-400">CHECK(quantity_on_hand &gt;= 0)</code>. Any update that would drive inventory negative is rejected at the PostgreSQL database level with a constraint violation. Strict relational foreign keys are enforced across all operational tables.
+            <strong className="text-[#191815] dark:text-[#F3F1EB] font-semibold">2. Invariant Consistency Constraints</strong>
+            <p className="mt-0.5">
+              The table <code className="font-mono text-[#191815] dark:text-[#F3F1EB]">parts_inventory</code> defines <code className="font-mono text-[#B45309] dark:text-[#F5B041]">CHECK(quantity_on_hand &gt;= 0)</code>. Any update that would drive inventory negative is rejected at the database level with a constraint violation. Strict relational foreign keys are enforced across all operational tables.
             </p>
           </div>
 
           <div>
-            <strong className="text-amber-400">3. Concurrency & Isolation:</strong>
-            <p className="text-slate-400 mt-0.5">
-              Cloud SQL PostgreSQL provides ACID transaction isolation. Read queries execute with snapshot isolation, and write transactions are serialized with connection pooling without dirty reads or phantom updates.
+            <strong className="text-[#191815] dark:text-[#F3F1EB] font-semibold">3. Concurrency & Isolation</strong>
+            <p className="mt-0.5">
+              PostgreSQL provides ACID transaction isolation. Read queries execute with snapshot isolation, and write transactions are serialized with connection pooling without dirty reads or phantom updates.
             </p>
           </div>
 
           <div>
-            <strong className="text-amber-400">4. Crash Durability:</strong>
-            <p className="text-slate-400 mt-0.5">
-              Committed transactions are recorded in PostgreSQL Write-Ahead Logs (WAL) on Google Cloud SQL persistent disks, ensuring non-volatile data retention across restarts and failovers.
+            <strong className="text-[#191815] dark:text-[#F3F1EB] font-semibold">4. Crash Durability</strong>
+            <p className="mt-0.5">
+              Committed transactions are recorded in Write-Ahead Logs (WAL) on persistent storage, ensuring non-volatile data retention across restarts and failovers.
             </p>
           </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 };

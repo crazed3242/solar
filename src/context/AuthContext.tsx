@@ -8,15 +8,6 @@ interface AuthContextType {
   notifications: NotificationItem[];
   unreadNotifsCount: number;
   login: (usernameOrEmail: string, password?: string) => Promise<void>;
-  registerEmployee: (data: {
-    full_name: string;
-    email: string;
-    password: string;
-    role?: 'employee' | 'manager' | 'site_engineer';
-    employee_id?: string;
-    department?: string;
-    phone?: string;
-  }) => Promise<{ message: string; pending?: boolean }>;
   logout: () => void;
   switchUser: (userId: number) => Promise<void>;
   refreshNotifications: () => Promise<void>;
@@ -38,11 +29,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async function initAuth() {
       try {
         const users = await api.getUsersList();
-        setAllUsers(users);
+        const safeUsers = Array.isArray(users) ? users : [];
+        setAllUsers(safeUsers);
 
         const savedId = localStorage.getItem('solar_plant_active_user_id');
         if (savedId) {
-          const selected = users.find((u) => String(u.id) === savedId);
+          const selected = safeUsers.find((u) => String(u.id) === savedId);
           if (selected && selected.status === 'active') {
             setCurrentUser(selected);
           } else {
@@ -66,7 +58,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!currentUser) return;
     try {
       const notifs = await api.getNotifications(currentUser.id);
-      setNotifications(notifs);
+      setNotifications(Array.isArray(notifs) ? notifs : []);
     } catch (err) {
       console.error('Failed to fetch notifications:', err);
     }
@@ -86,22 +78,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const res = await api.login(usernameOrEmail, password);
     setCurrentUser(res.user);
     localStorage.setItem('solar_plant_active_user_id', String(res.user.id));
-    api.getUsersList().then(setAllUsers).catch(() => {});
-  };
-
-  const registerEmployee = async (data: {
-    full_name: string;
-    email: string;
-    password: string;
-    role?: 'employee' | 'manager' | 'site_engineer';
-    employee_id?: string;
-    department?: string;
-    phone?: string;
-  }) => {
-    const res = await api.registerEmployee(data);
-    const updatedList = await api.getUsersList().catch(() => []);
-    if (updatedList.length > 0) setAllUsers(updatedList);
-    return { message: res.message, pending: res.user?.status === 'pending' };
+    api.getUsersList().then((list) => {
+      if (Array.isArray(list)) setAllUsers(list);
+    }).catch(() => {});
   };
 
   const logout = () => {
@@ -153,7 +132,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         notifications,
         unreadNotifsCount,
         login,
-        registerEmployee,
         logout,
         switchUser,
         refreshNotifications,

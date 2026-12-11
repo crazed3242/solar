@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, CheckCircle2, RotateCcw, AlertCircle, FileCheck, ShieldCheck, Image as ImageIcon } from 'lucide-react';
+import { X, CheckCircle2, RotateCcw, ShieldCheck, Image as ImageIcon } from 'lucide-react';
 import { WorkOrder } from '../types';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -43,62 +43,73 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-xs">
-      <div className="relative w-full max-w-xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col text-slate-100 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#191815]/40 dark:bg-black/65 backdrop-blur-[2px]">
+      <div className="relative w-full max-w-xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] rounded-2xl shadow-xl flex flex-col text-[#191815] dark:text-[#F3F1EB] overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-slate-850 border-b border-slate-800">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400">
-              <ShieldCheck className="w-5 h-5" />
+        <div className="flex items-center justify-between px-6 py-4 bg-[#FAF9F6] dark:bg-[#1D1C19] border-b border-[#EFECE6] dark:border-[#2A2824]">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-xl bg-[#FEF7EC] dark:bg-[#2B1F11] text-[#9A4E0B] dark:text-[#F6B966] border border-[#F4D9B0] dark:border-[#4D3418]">
+              <ShieldCheck className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-slate-100">Review Maintenance Report</h3>
-              <p className="text-xs text-slate-400">
-                Work Order: <span className="font-mono text-amber-400">{workOrder.work_order_code}</span>
+              <h3 className="font-serif font-semibold text-lg text-[#191815] dark:text-[#F3F1EB]">Review Maintenance Report</h3>
+              <p className="text-xs text-[#5C5A54] dark:text-[#B4AFA6]">
+                Work Order: <span className="font-mono font-medium text-[#191815] dark:text-[#F3F1EB]">{workOrder.work_order_code}</span>
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
-            <X className="w-5 h-5" />
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-[#85827A] dark:text-[#8C877E] hover:text-[#191815] dark:hover:text-[#F3F1EB] hover:bg-[#EFECE6] dark:hover:bg-[#2E2C28] transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {error && (
-          <div className="mx-6 mt-4 p-3 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs">
+          <div className="mx-6 mt-4 p-3 rounded-xl bg-[#FDF2F2] dark:bg-[#2D1616] border border-[#F5C6C4] dark:border-[#522525] text-[#B42318] dark:text-[#FCA5A5] text-xs">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
           {/* Summary info */}
-          <div className="p-3.5 rounded-xl bg-slate-800/50 border border-slate-700/60 space-y-2 font-mono">
-            <div className="flex justify-between">
-              <span className="text-slate-400">Technician:</span>
-              <span className="text-slate-200 font-bold">{workOrder.technician_name}</span>
+          <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824] space-y-2">
+            <div className="flex justify-between gap-2">
+              <span className="text-[#85827A] dark:text-[#8C877E]">Technician</span>
+              <span className="text-[#191815] dark:text-[#F3F1EB] font-semibold">{workOrder.technician_name}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">Equipment:</span>
-              <span className="text-slate-200">{workOrder.equipment_name} ({workOrder.asset_id})</span>
+            <div className="flex justify-between gap-2">
+              <span className="text-[#85827A] dark:text-[#8C877E]">Equipment</span>
+              <span className="text-[#191815] dark:text-[#F3F1EB] text-right">
+                {workOrder.equipment_name} <span className="font-mono text-[#85827A] dark:text-[#8C877E]">({workOrder.asset_id})</span>
+              </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">Labor Hours / Cost:</span>
-              <span className="text-amber-400">{workOrder.labor_hours} hrs ({formatCurrency(workOrder.labor_cost)})</span>
+            <div className="flex justify-between gap-2">
+              <span className="text-[#85827A] dark:text-[#8C877E]">Labor Hours / Cost</span>
+              <span className="font-mono tabular-nums text-[#191815] dark:text-[#F3F1EB]">
+                {workOrder.labor_hours} hrs ({formatCurrency(workOrder.labor_cost)})
+              </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">Parts Cost:</span>
-              <span className="text-emerald-400">{formatCurrency(workOrder.parts_cost)}</span>
+            <div className="flex justify-between gap-2">
+              <span className="text-[#85827A] dark:text-[#8C877E]">Parts Cost</span>
+              <span className="font-mono tabular-nums text-[#156B3E] dark:text-[#6EE7A8] font-medium">
+                {formatCurrency(workOrder.parts_cost)}
+              </span>
             </div>
-            <div className="flex justify-between border-t border-slate-700/60 pt-1.5">
-              <span className="text-slate-300 font-bold">Total Work Order Cost:</span>
-              <span className="text-amber-400 font-bold">{formatCurrency(workOrder.total_cost)}</span>
+            <div className="flex justify-between gap-2 border-t border-[#EFECE6] dark:border-[#2A2824] pt-2 mt-1">
+              <span className="text-[#191815] dark:text-[#F3F1EB] font-semibold">Total Work Order Cost</span>
+              <span className="font-mono tabular-nums text-[#191815] dark:text-[#F3F1EB] font-bold">
+                {formatCurrency(workOrder.total_cost)}
+              </span>
             </div>
           </div>
 
           {/* Attached Photos Preview */}
           {workOrder.attachments && workOrder.attachments.length > 0 && (
             <div>
-              <label className="block text-cyan-400 font-mono text-[10px] uppercase mb-1.5 flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5" /> Attached Verification Photos ({workOrder.attachments.length})
+              <label className="text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1.5 flex items-center gap-1.5">
+                <ImageIcon className="w-3.5 h-3.5 text-[#85827A] dark:text-[#8C877E]" /> Attached Verification Photos ({workOrder.attachments.length})
               </label>
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
                 {workOrder.attachments.map((att, idx) => (
@@ -106,11 +117,11 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                     key={att.id || idx}
                     type="button"
                     onClick={() => setPreviewSrc({ src: att.file_data, name: att.file_name })}
-                    className="relative rounded-lg overflow-hidden border border-slate-700 bg-slate-950 w-24 h-16 shrink-0 hover:border-cyan-400 transition-colors"
+                    className="relative rounded-lg overflow-hidden border border-[#E6E4DD] dark:border-[#302E2A] bg-[#191815] w-24 h-16 shrink-0 hover:border-[#191815] dark:hover:border-[#B4AFA6] transition-colors cursor-zoom-in"
                     title={`Click to view ${att.file_name}`}
                   >
                     <img src={att.file_data} alt={att.file_name} className="w-full h-full object-cover" />
-                    <span className="absolute bottom-0 inset-x-0 bg-slate-950/85 text-[8px] text-center font-mono text-slate-300 truncate px-1">
+                    <span className="absolute bottom-0 inset-x-0 bg-[#191815]/80 dark:bg-black/85 text-[9px] text-center font-mono text-white truncate px-1 py-0.5">
                       {(att.file_category || 'photo').replace('_', ' ')}
                     </span>
                   </button>
@@ -121,21 +132,21 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
 
           {/* Action Choice */}
           <div>
-            <label className="block text-slate-400 font-mono text-[11px] mb-1.5">Admin Determination *</label>
-            <div className="grid grid-cols-2 gap-3">
+            <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1.5">Admin Determination *</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setAction('approved')}
-                className={`p-3 rounded-xl border text-left flex items-start gap-2.5 transition-all ${
+                className={`p-3.5 rounded-xl border text-left flex items-start gap-2.5 transition-colors cursor-pointer ${
                   action === 'approved'
-                    ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
-                    : 'bg-slate-800/40 border-slate-700/60 text-slate-400 hover:bg-slate-800'
+                    ? 'bg-[#EEF8F2] dark:bg-[#13291D] border-[#C5E8D4] dark:border-[#1F4A33] text-[#156B3E] dark:text-[#6EE7A8]'
+                    : 'bg-[#FAF9F6] dark:bg-[#1D1C19] border-[#EFECE6] dark:border-[#2A2824] text-[#5C5A54] dark:text-[#B4AFA6] hover:border-[#DFDDD5] dark:hover:border-[#4A463F]'
                 }`}
               >
-                <CheckCircle2 className="w-4 h-4 mt-0.5 text-emerald-400" />
+                <CheckCircle2 className={`w-4 h-4 mt-0.5 shrink-0 ${action === 'approved' ? 'text-[#156B3E] dark:text-[#6EE7A8]' : 'text-[#85827A] dark:text-[#8C877E]'}`} />
                 <div>
-                  <div className="font-bold text-xs text-slate-200">Approve Report</div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">
+                  <div className="font-semibold text-xs text-[#191815] dark:text-[#F3F1EB]">Approve Report</div>
+                  <div className="text-[11px] text-[#5C5A54] dark:text-[#B4AFA6] mt-0.5 leading-snug">
                     Validates repair quality. Updates equipment status back to "Operational".
                   </div>
                 </div>
@@ -144,16 +155,16 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
               <button
                 type="button"
                 onClick={() => setAction('revision_required')}
-                className={`p-3 rounded-xl border text-left flex items-start gap-2.5 transition-all ${
+                className={`p-3.5 rounded-xl border text-left flex items-start gap-2.5 transition-colors cursor-pointer ${
                   action === 'revision_required'
-                    ? 'bg-rose-500/15 border-rose-500/50 text-rose-300'
-                    : 'bg-slate-800/40 border-slate-700/60 text-slate-400 hover:bg-slate-800'
+                    ? 'bg-[#FDF2F2] dark:bg-[#2D1616] border-[#F5C6C4] dark:border-[#522525] text-[#B42318] dark:text-[#FCA5A5]'
+                    : 'bg-[#FAF9F6] dark:bg-[#1D1C19] border-[#EFECE6] dark:border-[#2A2824] text-[#5C5A54] dark:text-[#B4AFA6] hover:border-[#DFDDD5] dark:hover:border-[#4A463F]'
                 }`}
               >
-                <RotateCcw className="w-4 h-4 mt-0.5 text-rose-400" />
+                <RotateCcw className={`w-4 h-4 mt-0.5 shrink-0 ${action === 'revision_required' ? 'text-[#B42318] dark:text-[#FCA5A5]' : 'text-[#85827A] dark:text-[#8C877E]'}`} />
                 <div>
-                  <div className="font-bold text-xs text-slate-200">Revision Required</div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">
+                  <div className="font-semibold text-xs text-[#191815] dark:text-[#F3F1EB]">Revision Required</div>
+                  <div className="text-[11px] text-[#5C5A54] dark:text-[#B4AFA6] mt-0.5 leading-snug">
                     Returns report to technician for missing photos, torque specs, or details.
                   </div>
                 </div>
@@ -163,8 +174,8 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
 
           {/* Comments */}
           <div>
-            <label className="block text-slate-400 font-mono text-[11px] mb-1">
-              Admin Review Comments & Inspection Feedback *
+            <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1">
+              Admin Review Comments &amp; Inspection Feedback *
             </label>
             <textarea
               required
@@ -176,26 +187,26 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
                   ? 'e.g. Verified thermal scan and megger insulation tests meet grid interconnection standards. Approved.'
                   : 'e.g. Please attach after-repair thermal photo and specify torque wrench calibration number.'
               }
-              className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs"
+              className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] text-xs focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
             />
           </div>
 
           {/* Footer */}
-          <div className="pt-4 border-t border-slate-800 flex items-center justify-end gap-2">
+          <div className="pt-4 border-t border-[#EFECE6] dark:border-[#2A2824] flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs border border-slate-700"
+              className="px-4 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs border border-[#DFDDD5] dark:border-[#3A3731] cursor-pointer transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className={`px-5 py-2 rounded-lg text-xs font-bold shadow-md transition-all ${
+              className={`px-5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
                 action === 'approved'
-                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                  : 'bg-rose-600 hover:bg-rose-500 text-white'
+                  ? 'bg-[#156B3E] hover:bg-[#115732] text-white'
+                  : 'bg-[#B42318] hover:bg-[#961D14] text-white'
               }`}
             >
               {loading ? 'Processing...' : action === 'approved' ? 'Confirm Approval' : 'Return for Revision'}
@@ -206,17 +217,24 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
 
       {previewSrc && (
         <div
-          className="fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-[#191815]/80 dark:bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setPreviewSrc(null)}
         >
-          <div className="relative max-w-3xl w-full bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-4 py-2.5 bg-slate-850 border-b border-slate-800 text-xs font-mono">
-              <span className="text-slate-200 truncate">{previewSrc.name}</span>
-              <button type="button" onClick={() => setPreviewSrc(null)} className="p-1 text-slate-400 hover:text-white">
+          <div
+            className="relative max-w-3xl w-full bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] rounded-2xl overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-3 bg-[#FAF9F6] dark:bg-[#1D1C19] border-b border-[#EFECE6] dark:border-[#2A2824] text-xs font-mono">
+              <span className="text-[#191815] dark:text-[#F3F1EB] truncate">{previewSrc.name}</span>
+              <button
+                type="button"
+                onClick={() => setPreviewSrc(null)}
+                className="p-1.5 rounded-lg text-[#85827A] dark:text-[#8C877E] hover:text-[#191815] dark:hover:text-[#F3F1EB] hover:bg-[#EFECE6] dark:hover:bg-[#2E2C28] cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 bg-slate-950 flex items-center justify-center max-h-[80vh]">
+            <div className="p-4 bg-[#191815] flex items-center justify-center max-h-[80vh]">
               <img src={previewSrc.src} alt={previewSrc.name} className="max-w-full max-h-[70vh] object-contain rounded" />
             </div>
           </div>

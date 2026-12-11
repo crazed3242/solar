@@ -1,20 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import {
-  FileBarChart,
   FileDown,
-  Calendar,
-  Filter,
   Clock,
-  Printer,
-  ChevronDown,
   RefreshCw,
-  Search,
-  CheckCircle2,
-  DollarSign
 } from 'lucide-react';
 import { api } from '../services/api';
 import { exportReportToPDF, exportReportToExcel } from '../utils/exportUtils';
-import { formatCurrency, formatPHTDate, formatPHTDateTime } from '../utils/formatters';
+import { formatCurrency, formatPHTDate, formatPHTDateTime, getPHTDateString } from '../utils/formatters';
 import { useAuth } from '../context/AuthContext';
 
 export const ReportsView: React.FC = () => {
@@ -26,7 +18,6 @@ export const ReportsView: React.FC = () => {
   const [activities, setActivities] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
-  // 12 Required Reports
   const reportTypes = [
     { id: 'daily_activity', name: '1. Daily Technician Activity Report', desc: 'Who repaired what on each day, procedures, parts, and approval status' },
     { id: 'tech_performance', name: '2. Technician Workload & Performance Report', desc: 'Assigned jobs, completion rates, hours worked, and avg durations' },
@@ -66,9 +57,8 @@ export const ReportsView: React.FC = () => {
     fetchAllData();
   }, []);
 
-  // Compute table columns and rows dynamically based on selected report
   const getReportPayload = () => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getPHTDateString(0);
 
     switch (selectedReportId) {
       case 'daily_activity':
@@ -321,25 +311,20 @@ export const ReportsView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E6E4DD] dark:border-[#302E2A]">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold text-slate-100 tracking-tight">
-              Reports & Operational Analytics
-            </h2>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-purple-500/10 text-purple-400 border border-purple-500/30 font-bold">
-              12 Audit-Ready Modules
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Searchable, filterable, printable reports with real-time ACID database persistence and PDF / Excel export.
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#191815] dark:text-[#F3F1EB] tracking-tight">
+            Reports & Operational Analytics
+          </h1>
+          <p className="text-sm text-[#5C5A54] dark:text-[#B4AFA6] mt-1">
+            Audit-ready reports with real-time database persistence and instant PDF or Excel export.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={fetchAllData}
-            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+            className="p-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#5C5A54] dark:text-[#B4AFA6] hover:text-[#191815] dark:hover:text-[#F3F1EB] border border-[#DFDDD5] dark:border-[#3A3731] transition-colors cursor-pointer"
             title="Refresh Data"
           >
             <RefreshCw className="w-4 h-4" />
@@ -348,100 +333,105 @@ export const ReportsView: React.FC = () => {
             onClick={handleExportPDF}
             disabled={loading || payload.rows.length === 0}
             title={payload.rows.length === 0 ? 'No records available to export' : 'Export report to PDF'}
-            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-100 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+            className="px-3.5 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] disabled:opacity-40 disabled:cursor-not-allowed text-[#191815] dark:text-[#F3F1EB] border border-[#DFDDD5] dark:border-[#3A3731] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <FileDown className="w-4 h-4 text-rose-400" /> Export PDF
+            <FileDown className="w-3.5 h-3.5 text-[#B42318] dark:text-[#FCA5A5]" /> Export PDF
           </button>
           <button
             onClick={handleExportExcel}
             disabled={loading || payload.rows.length === 0}
             title={payload.rows.length === 0 ? 'No records available to export' : 'Export report to Excel'}
-            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-100 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+            className="px-3.5 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] disabled:opacity-40 disabled:cursor-not-allowed text-[#191815] dark:text-[#F3F1EB] border border-[#DFDDD5] dark:border-[#3A3731] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <FileDown className="w-4 h-4 text-emerald-400" /> Export Excel
+            <FileDown className="w-3.5 h-3.5 text-[#156B3E] dark:text-[#6EE7A8]" /> Export Excel
           </button>
         </div>
       </div>
 
       {/* Report Selector Grid */}
-      <div className="p-4 rounded-2xl bg-slate-850 border border-slate-800 space-y-3">
-        <label className="block text-[11px] font-mono uppercase text-slate-400 font-bold">
-          Select Standard Maintenance Report:
-        </label>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+      <section className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] space-y-3">
+        <div className="text-xs font-medium text-[#85827A] dark:text-[#8C877E]">
+          Select Standard Maintenance Report
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {reportTypes.map((rep) => {
             const isSelected = selectedReportId === rep.id;
             return (
               <button
                 key={rep.id}
                 onClick={() => setSelectedReportId(rep.id)}
-                className={`p-3 rounded-xl border text-left transition-all ${
+                className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-amber-500/15 border-amber-500/50 text-amber-300 shadow-xs'
-                    : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                    ? 'bg-[#191815] dark:bg-[#F3F1EB] border-[#191815] dark:border-[#F3F1EB] text-white dark:text-[#191815]'
+                    : 'bg-[#FAF9F6] dark:bg-[#1D1C19] border-[#EFECE6] dark:border-[#2A2824] text-[#5C5A54] dark:text-[#B4AFA6] hover:border-[#D5D2C8] dark:hover:border-[#4A463F] hover:text-[#191815] dark:hover:text-[#F3F1EB]'
                 }`}
               >
-                <div className="font-bold text-xs truncate text-slate-200">{rep.name}</div>
-                <div className="text-[10px] text-slate-500 mt-1 line-clamp-1">{rep.desc}</div>
+                <div className={`font-semibold text-xs truncate ${isSelected ? 'text-white dark:text-[#191815]' : 'text-[#191815] dark:text-[#F3F1EB]'}`}>
+                  {rep.name}
+                </div>
+                <div className={`text-[11px] mt-1 line-clamp-1 ${isSelected ? 'text-white/75 dark:text-[#5C5A54]' : 'text-[#85827A] dark:text-[#8C877E]'}`}>
+                  {rep.desc}
+                </div>
               </button>
             );
           })}
         </div>
-      </div>
-
-      {/* Report Preview Header */}
-      <div className="p-4 rounded-xl bg-slate-850 border border-slate-800 flex items-center justify-between text-xs font-mono">
-        <div>
-          <span className="text-slate-400 uppercase text-[10px] block">Active Report Preview:</span>
-          <span className="text-slate-100 font-bold text-sm">{payload.title}</span>
-        </div>
-        <div className="text-slate-400">
-          Total Records: <strong className="text-amber-400">{payload.rows.length}</strong>
-        </div>
-      </div>
+      </section>
 
       {/* Report Data Table Preview */}
-      {loading ? (
-        <div className="p-16 text-center text-slate-400 text-xs">
-          <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-amber-400" />
-          Querying report data from database...
+      <section className="rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#EFECE6] dark:border-[#2A2824] flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <span className="text-[11px] text-[#85827A] dark:text-[#8C877E] block">Active Report Preview</span>
+            <h2 className="font-serif text-lg font-semibold text-[#191815] dark:text-[#F3F1EB]">{payload.title}</h2>
+          </div>
+          <div className="text-xs text-[#5C5A54] dark:text-[#B4AFA6] tabular-nums">
+            Total Records: <strong className="font-mono text-[#191815] dark:text-[#F3F1EB]">{payload.rows.length}</strong>
+          </div>
         </div>
-      ) : payload.rows.length === 0 ? (
-        <div className="p-16 rounded-2xl bg-slate-850 border border-dashed border-slate-800 text-center text-slate-500 text-xs">
-          No records found for this report.
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-2xl bg-slate-850 border border-slate-800 shadow-sm">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-900/80 text-[10px] uppercase font-mono text-slate-400 border-b border-slate-800">
-              <tr>
-                {payload.columns.map((col, idx) => (
-                  <th key={idx} className="p-3.5 whitespace-nowrap">{col.header}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/80 font-mono text-[11px]">
-              {payload.rows.slice(0, 50).map((row: any, rIdx: number) => (
-                <tr key={rIdx} className="hover:bg-slate-800/50 transition-colors">
-                  {payload.columns.map((col, cIdx) => {
-                    const val = row[col.dataKey];
-                    return (
-                      <td key={cIdx} className="p-3.5 whitespace-nowrap text-slate-300">
-                        {val === null || val === undefined ? '—' : String(val)}
-                      </td>
-                    );
-                  })}
+
+        {loading ? (
+          <div className="p-16 text-center text-[#85827A] dark:text-[#8C877E] text-sm">
+            <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-[#191815] dark:text-[#F3F1EB]" />
+            Querying report data from database...
+          </div>
+        ) : payload.rows.length === 0 ? (
+          <div className="p-16 text-center text-[#85827A] dark:text-[#8C877E] text-sm">
+            No records found for this report.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#FAF9F6] dark:bg-[#1D1C19] text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] border-b border-[#EFECE6] dark:border-[#2A2824]">
+                <tr>
+                  {payload.columns.map((col, idx) => (
+                    <th key={idx} className="px-4 py-3 whitespace-nowrap">{col.header}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          {payload.rows.length > 50 && (
-            <div className="p-3 text-center text-slate-500 text-xs border-t border-slate-800 font-mono">
-              Showing preview of first 50 records. Export to PDF or Excel to view complete dataset ({payload.rows.length} total).
-            </div>
-          )}
-        </div>
-      )}
+              </thead>
+              <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2A2824] tabular-nums">
+                {payload.rows.slice(0, 50).map((row: any, rIdx: number) => (
+                  <tr key={rIdx} className="hover:bg-[#FAF9F6] dark:hover:bg-[#282623] transition-colors">
+                    {payload.columns.map((col, cIdx) => {
+                      const val = row[col.dataKey];
+                      return (
+                        <td key={cIdx} className="px-4 py-3 whitespace-nowrap text-[#191815] dark:text-[#F3F1EB]">
+                          {val === null || val === undefined ? '—' : String(val)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {payload.rows.length > 50 && (
+              <div className="px-5 py-3 text-center text-[#85827A] dark:text-[#8C877E] text-xs border-t border-[#EFECE6] dark:border-[#2A2824]">
+                Showing preview of first 50 records. Export to PDF or Excel to view complete dataset ({payload.rows.length} total).
+              </div>
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 };

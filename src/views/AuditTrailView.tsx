@@ -1,17 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import {
-  History,
-  Shield,
   Search,
-  Filter,
   Clock,
   RefreshCw,
-  FileText,
   User,
-  Layers,
   Trash2,
   AlertTriangle,
-  CheckCircle2
+  CheckCircle2,
 } from 'lucide-react';
 import { AuditLogItem } from '../types';
 import { api } from '../services/api';
@@ -100,38 +95,33 @@ export const AuditTrailView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E6E4DD] dark:border-[#302E2A]">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold text-slate-100 tracking-tight">
-              System Audit Trail & Login Activity
-            </h2>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-purple-500/10 text-purple-400 border border-purple-500/30 font-bold">
-              Admin Only • Audit Control
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Monitor who logged in, account requests, work order transitions, and remove or clear history entries.
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#191815] dark:text-[#F3F1EB] tracking-tight">
+            System Audit Trail & Login Activity
+          </h1>
+          <p className="text-sm text-[#5C5A54] dark:text-[#B4AFA6] mt-1">
+            Monitor who signed in, account requests, work order transitions, and manage audit entries.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex items-center gap-2 shrink-0">
           {isAdmin && logs.length > 0 && (
             confirmClearAll ? (
-              <div className="flex items-center gap-1.5 bg-rose-950/60 border border-rose-500/40 rounded-lg px-2.5 py-1.5 text-xs">
-                <span className="text-rose-200 font-mono text-[11px]">
+              <div className="flex items-center gap-2 bg-[#FDF2F2] dark:bg-[#2D1616] border border-[#F5C6C4] dark:border-[#522525] rounded-lg px-3 py-1.5 text-xs">
+                <span className="text-[#B42318] dark:text-[#FCA5A5] font-medium">
                   {actionFilter === 'USER_LOGIN' ? 'Clear login history?' : 'Clear all logs?'}
                 </span>
                 <button
                   onClick={handleClearHistory}
                   disabled={busy}
-                  className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-[11px] cursor-pointer"
+                  className="px-2.5 py-1 rounded-md bg-[#B42318] hover:bg-[#991B1B] text-white font-medium text-xs cursor-pointer"
                 >
                   Confirm
                 </button>
                 <button
                   onClick={() => setConfirmClearAll(false)}
-                  className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[11px] cursor-pointer"
+                  className="px-2 py-1 rounded-md bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#5C5A54] dark:text-[#B4AFA6] text-xs cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -139,7 +129,7 @@ export const AuditTrailView: React.FC = () => {
             ) : (
               <button
                 onClick={() => setConfirmClearAll(true)}
-                className="px-3 py-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="px-3.5 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#FDF2F2] dark:hover:bg-[#3A1B1B] text-[#5C5A54] dark:text-[#B4AFA6] hover:text-[#B42318] dark:hover:text-[#FCA5A5] border border-[#DFDDD5] dark:border-[#3A3731] hover:border-[#F5C6C4] dark:hover:border-[#6B2E2E] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 {actionFilter === 'USER_LOGIN' ? 'Clear Login History' : 'Clear Audit History'}
@@ -149,7 +139,7 @@ export const AuditTrailView: React.FC = () => {
 
           <button
             onClick={fetchLogs}
-            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors cursor-pointer"
+            className="p-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#5C5A54] dark:text-[#B4AFA6] hover:text-[#191815] dark:hover:text-[#F3F1EB] border border-[#DFDDD5] dark:border-[#3A3731] transition-colors cursor-pointer"
             title="Refresh"
           >
             <RefreshCw className="w-4 h-4" />
@@ -159,43 +149,43 @@ export const AuditTrailView: React.FC = () => {
 
       {feedback && (
         <div
-          className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+          className={`px-4 py-3 rounded-xl border text-sm flex items-center justify-between gap-3 ${
             feedback.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-              : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+              ? 'bg-[#EEF8F2] dark:bg-[#13291D] border-[#C5E8D4] dark:border-[#1F4A33] text-[#156B3E] dark:text-[#6EE7A8]'
+              : 'bg-[#FDF2F2] dark:bg-[#2D1616] border-[#F5C6C4] dark:border-[#522525] text-[#B42318] dark:text-[#FCA5A5]'
           }`}
         >
           <div className="flex items-center gap-2">
             {feedback.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
             <span>{feedback.message}</span>
           </div>
-          <button onClick={() => setFeedback(null)} className="text-[11px] font-mono opacity-80 hover:opacity-100 cursor-pointer">
+          <button onClick={() => setFeedback(null)} className="text-xs font-medium underline underline-offset-2 cursor-pointer shrink-0">
             Dismiss
           </button>
         </div>
       )}
 
       {/* Filter Bar */}
-      <div className="p-4 rounded-2xl bg-slate-850 border border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-64">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
+            <Search className="w-3.5 h-3.5 text-[#85827A] dark:text-[#8C877E] absolute left-3 top-2.5" />
             <input
               type="text"
               placeholder="Search action, email, name..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs focus:outline-hidden focus:border-amber-500"
+              className="w-full pl-8 pr-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] text-xs focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
             />
           </div>
 
           <button
             type="button"
             onClick={() => setActionFilter(actionFilter === 'USER_LOGIN' ? 'all' : 'USER_LOGIN')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold border transition-colors flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3 py-2 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               actionFilter === 'USER_LOGIN'
-                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-emerald-500/40'
+                ? 'bg-[#191815] dark:bg-[#F3F1EB] text-white dark:text-[#191815] border-[#191815] dark:border-[#F3F1EB]'
+                : 'bg-white dark:bg-[#22211E] text-[#191815] dark:text-[#F3F1EB] border-[#DFDDD5] dark:border-[#3A3731] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27]'
             }`}
           >
             <User className="w-3.5 h-3.5" />
@@ -205,7 +195,7 @@ export const AuditTrailView: React.FC = () => {
           <select
             value={entityFilter}
             onChange={(e) => setEntityFilter(e.target.value)}
-            className="px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-slate-200 text-xs font-mono"
+            className="px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] text-xs font-mono focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
           >
             <option value="all">All Entity Types</option>
             <option value="users">users</option>
@@ -216,84 +206,87 @@ export const AuditTrailView: React.FC = () => {
           </select>
         </div>
 
-        <span className="text-slate-400 font-mono text-xs">
-          Showing <strong className="text-slate-100">{filteredLogs.length}</strong> logged transactions
+        <span className="text-[#85827A] dark:text-[#8C877E] text-xs tabular-nums">
+          Showing <strong className="text-[#191815] dark:text-[#F3F1EB]">{filteredLogs.length}</strong> logged transactions
         </span>
       </div>
 
       {/* Audit Log Table */}
       {loading ? (
-        <div className="p-16 text-center text-slate-400 text-xs">
-          <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-amber-400" />
+        <div className="py-16 text-center text-[#85827A] dark:text-[#8C877E] text-sm">
+          <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-[#191815] dark:text-[#F3F1EB]" />
           Querying audit logs...
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl bg-slate-850 border border-slate-800 shadow-sm">
+        <div className="overflow-x-auto rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-900/80 text-[10px] uppercase font-mono text-slate-400 border-b border-slate-800">
+            <thead className="bg-[#FAF9F6] dark:bg-[#1D1C19] text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] border-b border-[#EFECE6] dark:border-[#2A2824]">
               <tr>
-                <th className="p-3.5">Timestamp (PHT)</th>
-                <th className="p-3.5">Action</th>
-                <th className="p-3.5">Entity</th>
-                <th className="p-3.5">Responsible User</th>
-                <th className="p-3.5">IP Address</th>
-                <th className="p-3.5">Details (JSON Payload)</th>
-                {isAdmin && <th className="p-3.5 text-right">Delete</th>}
+                <th className="px-4 py-3">Timestamp (PHT)</th>
+                <th className="px-4 py-3">Action</th>
+                <th className="px-4 py-3">Entity</th>
+                <th className="px-4 py-3">Responsible User</th>
+                <th className="px-4 py-3">IP Address</th>
+                <th className="px-4 py-3">Details (JSON)</th>
+                {isAdmin && <th className="px-4 py-3 text-right">Delete</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/80 font-mono text-[11px]">
+            <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2A2824]">
               {filteredLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={isAdmin ? 7 : 6} className="p-10 text-center text-slate-500 font-sans text-xs">
+                  <td colSpan={isAdmin ? 7 : 6} className="p-10 text-center text-[#85827A] dark:text-[#8C877E] text-sm">
                     No audit trail entries found for the selected filters.
                   </td>
                 </tr>
               ) : (
                 filteredLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-slate-800/50 transition-colors">
-                    <td className="p-3.5 text-slate-400 whitespace-nowrap">
+                  <tr key={log.id} className="hover:bg-[#FAF9F6] dark:hover:bg-[#282623] transition-colors">
+                    <td className="px-4 py-3 font-mono tabular-nums text-[#85827A] dark:text-[#8C877E] whitespace-nowrap">
                       {formatPHTDateTime(log.created_at)}
                     </td>
 
-                    <td className="p-3.5">
-                      <span className="font-bold text-amber-400">{log.action}</span>
+                    <td className="px-4 py-3 font-mono font-medium text-[#B45309] dark:text-[#F5B041] whitespace-nowrap">
+                      {log.action}
                     </td>
 
-                    <td className="p-3.5">
-                      <span className="px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300 border border-slate-700">
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <span className="px-2 py-0.5 rounded-md text-[11px] font-mono bg-[#F4F3EF] dark:bg-[#282623] text-[#57544D] dark:text-[#C7C3BA] border border-[#E2E0D8] dark:border-[#36342F]">
                         {log.entity_type} {log.entity_id ? `#${log.entity_id}` : ''}
                       </span>
                     </td>
 
-                    <td className="p-3.5">
-                      <div className="text-slate-200 font-sans">{log.user_email}</div>
-                      <span className="text-[10px] text-slate-500 uppercase">{log.user_role}</span>
+                    <td className="px-4 py-3">
+                      <div className="text-[#191815] dark:text-[#F3F1EB] font-medium">{log.user_email}</div>
+                      <span className="text-[11px] text-[#85827A] dark:text-[#8C877E] capitalize">{log.user_role}</span>
                     </td>
 
-                    <td className="p-3.5 text-slate-500 text-[10px]">
+                    <td className="px-4 py-3 font-mono text-[#85827A] dark:text-[#8C877E] text-[11px]">
                       {log.ip_address || '127.0.0.1'}
                     </td>
 
-                    <td className="p-3.5 max-w-md">
-                      <div className="text-[10px] text-slate-400 truncate max-w-sm bg-slate-900/60 p-1.5 rounded border border-slate-800" title={log.details_json || ''}>
+                    <td className="px-4 py-3 max-w-md">
+                      <div
+                        className="text-[11px] font-mono text-[#5C5A54] dark:text-[#B4AFA6] truncate max-w-sm bg-[#FAF9F6] dark:bg-[#1D1C19] px-2.5 py-1 rounded-md border border-[#EFECE6] dark:border-[#2A2824]"
+                        title={log.details_json || ''}
+                      >
                         {log.details_json || '—'}
                       </div>
                     </td>
 
                     {isAdmin && (
-                      <td className="p-3.5 text-right whitespace-nowrap">
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
                         {confirmDeleteId === log.id ? (
                           <div className="inline-flex items-center gap-1">
                             <button
                               onClick={() => handleDeleteLog(log.id)}
                               disabled={busy}
-                              className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-[10px] cursor-pointer"
+                              className="px-2 py-1 rounded-md bg-[#B42318] hover:bg-[#991B1B] text-white font-medium text-[11px] cursor-pointer"
                             >
                               Confirm
                             </button>
                             <button
                               onClick={() => setConfirmDeleteId(null)}
-                              className="px-2 py-1 rounded bg-slate-800 text-slate-300 text-[10px] cursor-pointer"
+                              className="px-2 py-1 rounded-md bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#5C5A54] dark:text-[#B4AFA6] text-[11px] cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -303,7 +296,7 @@ export const AuditTrailView: React.FC = () => {
                             onClick={() => setConfirmDeleteId(log.id)}
                             disabled={busy}
                             title="Delete audit log entry"
-                            className="p-1.5 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition-colors cursor-pointer"
+                            className="p-1.5 rounded-md text-[#85827A] dark:text-[#8C877E] hover:text-[#B42318] dark:hover:text-[#FCA5A5] hover:bg-[#FDF2F2] dark:hover:bg-[#3A1B1B] transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

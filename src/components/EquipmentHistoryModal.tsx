@@ -2,19 +2,13 @@ import React, { useState, useEffect } from 'react';
 import {
   X,
   Cpu,
-  Clock,
-  Wrench,
-  AlertTriangle,
-  CheckCircle2,
-  Calendar,
   History,
-  DollarSign,
   Package,
-  Layers
+  AlertTriangle
 } from 'lucide-react';
 import { Equipment, WorkOrder } from '../types';
 import { api } from '../services/api';
-import { formatPHTDate, formatPHTDateTime, formatCurrency, getEquipmentStatusBadge } from '../utils/formatters';
+import { formatPHTDate, formatCurrency, getEquipmentStatusBadge } from '../utils/formatters';
 
 interface EquipmentHistoryModalProps {
   equipmentId: number;
@@ -35,65 +29,132 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
     totalDowntime: number;
   } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     async function loadHistory() {
+      setLoading(true);
+      setError(null);
       try {
         const res = await api.getEquipmentHistory(equipmentId);
-        setData(res);
-      } catch (err) {
+        if (active) setData(res);
+      } catch (err: any) {
         console.error('Failed to load equipment history:', err);
+        if (active) setError(err?.message || 'Failed to load asset maintenance history.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
     loadHistory();
+    return () => {
+      active = false;
+    };
   }, [equipmentId]);
 
-  if (loading || !data) {
+  if (loading) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-xs">
-        <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 text-slate-300 text-xs flex items-center gap-2">
-          <Clock className="w-4 h-4 animate-spin text-amber-400" />
+      <div
+        onClick={onClose}
+        className="fixed inset-0 z-50 flex items-center justify-center bg-[#191815]/40 dark:bg-black/65 backdrop-blur-[2px]"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="px-6 py-4 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] text-[#5C5A54] dark:text-[#B4AFA6] text-xs shadow-xl flex items-center gap-3"
+        >
+          <span className="w-2 h-2 rounded-full bg-[#191815] dark:bg-[#F3F1EB] animate-pulse" />
           <span>Loading asset maintenance history...</span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cancel loading"
+            className="p-1 rounded-md text-[#85827A] dark:text-[#8C877E] hover:text-[#191815] dark:hover:text-[#F3F1EB] hover:bg-[#EFECE6] dark:hover:bg-[#2E2C28] transition-colors cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
     );
   }
 
-  const { equipment, workOrders, partsUsed, totalRepairs, totalDowntime } = data;
+  if (error || !data) {
+    return (
+      <div
+        onClick={onClose}
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#191815]/40 dark:bg-black/65 backdrop-blur-[2px]"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-md p-6 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-xl space-y-4 text-xs"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-[#B42318] dark:text-[#FCA5A5]">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              <h3 className="font-serif text-base font-semibold text-[#191815] dark:text-[#F3F1EB]">
+                Unable to Load Asset History
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1 rounded-lg text-[#85827A] dark:text-[#8C877E] hover:text-[#191815] dark:hover:text-[#F3F1EB] hover:bg-[#EFECE6] dark:hover:bg-[#2E2C28] transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="text-[#5C5A54] dark:text-[#B4AFA6] leading-relaxed">
+            {error || 'The maintenance history for this equipment could not be retrieved.'}
+          </p>
+          <div className="flex justify-end pt-2 border-t border-[#EFECE6] dark:border-[#2A2824]">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-lg bg-[#191815] dark:bg-[#F3F1EB] hover:bg-[#2F2D28] dark:hover:bg-[#E2DFD7] text-white dark:text-[#191815] font-medium text-xs transition-colors cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const { equipment, workOrders, partsUsed, totalDowntime } = data;
   const statusBadge = getEquipmentStatusBadge(equipment.operational_status);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-xs overflow-y-auto">
-      <div className="relative w-full max-w-4xl max-h-[92vh] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col text-slate-100 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#191815]/40 dark:bg-black/65 backdrop-blur-[2px] overflow-y-auto">
+      <div className="relative w-full max-w-4xl max-h-[92vh] bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] rounded-2xl shadow-xl flex flex-col text-[#191815] dark:text-[#F3F1EB] overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-slate-850 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
-              <Cpu className="w-6 h-6" />
+        <div className="flex items-start justify-between gap-4 px-6 py-4 bg-[#FAF9F6] dark:bg-[#1D1C19] border-b border-[#EFECE6] dark:border-[#2A2824]">
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 rounded-xl bg-white dark:bg-[#22211E] text-[#191815] dark:text-[#F3F1EB] border border-[#E6E4DD] dark:border-[#302E2A]">
+              <Cpu className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-base sm:text-lg font-bold text-slate-100">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-serif text-lg font-semibold text-[#191815] dark:text-[#F3F1EB]">
                   {equipment.name}
-                </span>
-                <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-slate-800 text-amber-400 border border-slate-700">
+                </h3>
+                <span className="px-2 py-0.5 rounded-md text-xs font-mono font-medium bg-white dark:bg-[#22211E] text-[#5C5A54] dark:text-[#B4AFA6] border border-[#E6E4DD] dark:border-[#302E2A]">
                   {equipment.asset_id}
                 </span>
-                <span className={`px-2 py-0.5 rounded text-xs font-semibold flex items-center gap-1.5 ${statusBadge.bg} ${statusBadge.text}`}>
+                <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium inline-flex items-center gap-1.5 border border-[#E6E4DD] dark:border-[#302E2A] ${statusBadge.bg} ${statusBadge.text}`}>
                   <span className={`w-1.5 h-1.5 rounded-full ${statusBadge.dot}`} />
                   {statusBadge.label}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {equipment.category} • {equipment.plant_section} ({equipment.location_description})
+              <p className="text-xs text-[#5C5A54] dark:text-[#B4AFA6] mt-0.5">
+                {equipment.category} · {equipment.plant_section} ({equipment.location_description})
               </p>
             </div>
           </div>
 
-          <button onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
-            <X className="w-5 h-5" />
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-[#85827A] dark:text-[#8C877E] hover:text-[#191815] dark:hover:text-[#F3F1EB] hover:bg-[#EFECE6] dark:hover:bg-[#2E2C28] transition-colors cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -101,108 +162,114 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
         <div className="p-6 overflow-y-auto space-y-6 flex-1 text-xs">
           {/* Key Metric Tiles */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="p-3.5 rounded-xl bg-slate-800/40 border border-slate-700/60 font-mono">
-              <span className="text-[10px] text-slate-400 uppercase block">Total Recorded Failures</span>
-              <span className="text-xl font-bold text-amber-400 mt-1 block">{equipment.failure_count}</span>
+            <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824]">
+              <span className="text-[11px] text-[#85827A] dark:text-[#8C877E] font-medium block">Total Recorded Failures</span>
+              <span className="font-serif text-2xl font-semibold text-[#191815] dark:text-[#F3F1EB] tabular-nums mt-1 block">
+                {equipment.failure_count}
+              </span>
             </div>
-            <div className="p-3.5 rounded-xl bg-slate-800/40 border border-slate-700/60 font-mono">
-              <span className="text-[10px] text-slate-400 uppercase block">Cumulative Downtime</span>
-              <span className="text-xl font-bold text-rose-400 mt-1 block">{totalDowntime} hrs</span>
+            <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824]">
+              <span className="text-[11px] text-[#85827A] dark:text-[#8C877E] font-medium block">Cumulative Downtime</span>
+              <span className="font-serif text-2xl font-semibold text-[#B42318] dark:text-[#FCA5A5] tabular-nums mt-1 block">
+                {totalDowntime} <span className="text-sm font-sans font-normal text-[#85827A] dark:text-[#8C877E]">hrs</span>
+              </span>
             </div>
-            <div className="p-3.5 rounded-xl bg-slate-800/40 border border-slate-700/60 font-mono">
-              <span className="text-[10px] text-slate-400 uppercase block">Last Maintenance</span>
-              <span className="text-xs font-bold text-slate-200 mt-1.5 block">
+            <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824]">
+              <span className="text-[11px] text-[#85827A] dark:text-[#8C877E] font-medium block">Last Maintenance</span>
+              <span className="text-xs font-mono tabular-nums font-semibold text-[#191815] dark:text-[#F3F1EB] mt-2 block">
                 {formatPHTDate(equipment.last_maintenance_date) || 'None recorded'}
               </span>
             </div>
-            <div className="p-3.5 rounded-xl bg-slate-800/40 border border-slate-700/60 font-mono">
-              <span className="text-[10px] text-slate-400 uppercase block">Next PM Due (PHT)</span>
-              <span className="text-xs font-bold text-cyan-400 mt-1.5 block">
+            <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824]">
+              <span className="text-[11px] text-[#85827A] dark:text-[#8C877E] font-medium block">Next PM Due (PHT)</span>
+              <span className="text-xs font-mono tabular-nums font-semibold text-[#1E4E8C] dark:text-[#93C5FD] mt-2 block">
                 {formatPHTDate(equipment.next_pm_date) || 'Scheduled'}
               </span>
             </div>
           </div>
 
           {/* Technical Specifications */}
-          <div className="p-4 rounded-xl bg-slate-800/30 border border-slate-800 space-y-2">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+          <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824] space-y-3">
+            <h4 className="font-serif text-sm font-semibold text-[#191815] dark:text-[#F3F1EB]">
               Asset Engineering Specifications
             </h4>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px] font-mono">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div>
-                <span className="text-slate-400 block text-[10px]">Manufacturer:</span>
-                <span className="text-slate-200">{equipment.manufacturer || '—'}</span>
+                <span className="text-[#85827A] dark:text-[#8C877E] block text-[11px] font-medium">Manufacturer</span>
+                <span className="text-[#191815] dark:text-[#F3F1EB] font-medium mt-0.5 block">{equipment.manufacturer || '—'}</span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px]">Model:</span>
-                <span className="text-slate-200">{equipment.model || '—'}</span>
+                <span className="text-[#85827A] dark:text-[#8C877E] block text-[11px] font-medium">Model</span>
+                <span className="text-[#191815] dark:text-[#F3F1EB] font-mono mt-0.5 block">{equipment.model || '—'}</span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px]">Serial Number:</span>
-                <span className="text-slate-200">{equipment.serial_number || '—'}</span>
+                <span className="text-[#85827A] dark:text-[#8C877E] block text-[11px] font-medium">Serial Number</span>
+                <span className="text-[#191815] dark:text-[#F3F1EB] font-mono mt-0.5 block">{equipment.serial_number || '—'}</span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[10px]">Rated Capacity:</span>
-                <span className="text-amber-400 font-bold">{equipment.rated_capacity || '—'}</span>
+                <span className="text-[#85827A] dark:text-[#8C877E] block text-[11px] font-medium">Rated Capacity</span>
+                <span className="text-[#9A4E0B] dark:text-[#F6B966] font-mono font-semibold mt-0.5 block">{equipment.rated_capacity || '—'}</span>
               </div>
             </div>
           </div>
 
           {/* Work Orders Timeline */}
           <div className="space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-              <History className="w-4 h-4 text-purple-400" /> Complete Maintenance & Repair History Timeline
+            <h4 className="font-serif text-sm font-semibold text-[#191815] dark:text-[#F3F1EB] flex items-center gap-2">
+              <History className="w-4 h-4 text-[#5C5A54] dark:text-[#B4AFA6]" /> Complete Maintenance &amp; Repair History Timeline
             </h4>
 
             {workOrders.length === 0 ? (
-              <div className="p-6 rounded-xl bg-slate-800/20 border border-dashed border-slate-800 text-center text-slate-500">
+              <div className="p-6 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-dashed border-[#DFDDD5] dark:border-[#3A3731] text-center text-[#85827A] dark:text-[#8C877E]">
                 No recorded maintenance jobs for this equipment asset yet.
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {workOrders.map((wo) => (
                   <div
                     key={wo.id}
                     onClick={() => onSelectWorkOrder && onSelectWorkOrder(wo.id)}
-                    className="p-4 rounded-xl bg-slate-800/50 hover:bg-slate-800/80 border border-slate-700/60 transition-all cursor-pointer space-y-2"
+                    className="p-4 rounded-xl bg-white dark:bg-[#22211E] hover:bg-[#FAF9F6] dark:hover:bg-[#282623] border border-[#E6E4DD] dark:border-[#302E2A] transition-colors cursor-pointer space-y-2.5"
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-amber-400 font-bold text-xs">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-[#191815] dark:text-[#F3F1EB] font-semibold text-xs">
                           {wo.work_order_code}
                         </span>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
-                          wo.type === 'corrective' ? 'bg-rose-500/20 text-rose-400' : 'bg-blue-500/20 text-blue-400'
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-medium uppercase border ${
+                          wo.type === 'corrective'
+                            ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]'
+                            : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD] border-[#C9DDFB] dark:border-[#243D63]'
                         }`}>
                           {wo.type}
                         </span>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-300 uppercase">
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-[#F3F2EE] dark:bg-[#191815] text-[#5C5A54] dark:text-[#B4AFA6] border border-[#E6E4DD] dark:border-[#302E2A] uppercase">
                           {wo.status}
                         </span>
                       </div>
 
-                      <div className="text-[10px] font-mono text-slate-400 flex items-center gap-3">
-                        <span>Technician: <strong className="text-slate-200">{wo.technician_name || 'Unassigned'}</strong></span>
-                        <span>Date: {formatPHTDate(wo.created_at)}</span>
+                      <div className="text-[11px] text-[#85827A] dark:text-[#8C877E] flex items-center gap-3">
+                        <span>Technician: <strong className="text-[#191815] dark:text-[#F3F1EB] font-medium">{wo.technician_name || 'Unassigned'}</strong></span>
+                        <span className="font-mono tabular-nums">{formatPHTDate(wo.created_at)}</span>
                       </div>
                     </div>
 
-                    <p className="text-slate-300 text-xs leading-relaxed">
+                    <p className="text-[#5C5A54] dark:text-[#B4AFA6] text-xs leading-relaxed">
                       {wo.problem_description}
                     </p>
 
                     {wo.repair_procedures && (
-                      <div className="p-2 rounded-lg bg-slate-900/60 border border-slate-800 text-[11px] font-mono text-slate-300">
-                        <span className="text-slate-500 text-[10px] uppercase block">Repair Action:</span>
+                      <div className="p-3 rounded-lg bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824] text-[11px] font-mono text-[#5C5A54] dark:text-[#B4AFA6]">
+                        <span className="text-[#85827A] dark:text-[#8C877E] text-[10px] uppercase block mb-0.5">Repair Action</span>
                         {wo.repair_procedures}
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono pt-1 text-slate-400 border-t border-slate-750">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums pt-2 text-[#85827A] dark:text-[#8C877E] border-t border-[#EFECE6] dark:border-[#2A2824]">
                       <span>Labor: {wo.labor_hours || 0} hrs</span>
                       <span>Downtime: {wo.downtime_hours || 0} hrs</span>
-                      <span>Total Cost: <strong className="text-emerald-400">{formatCurrency(wo.total_cost || 0)}</strong></span>
-                      <span className="text-cyan-400 hover:underline">View Full Details →</span>
+                      <span>Total Cost: <strong className="text-[#156B3E] dark:text-[#6EE7A8] font-semibold">{formatCurrency(wo.total_cost || 0)}</strong></span>
+                      <span className="font-sans font-medium text-[#191815] dark:text-[#F3F1EB] hover:underline">View Full Details →</span>
                     </div>
                   </div>
                 ))}
@@ -212,31 +279,33 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
 
           {/* Historical Parts Replaced */}
           {partsUsed.length > 0 && (
-            <div className="space-y-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <Package className="w-4 h-4 text-emerald-400" /> Historical Replaced Parts & Consumables
+            <div className="space-y-2.5">
+              <h4 className="font-serif text-sm font-semibold text-[#191815] dark:text-[#F3F1EB] flex items-center gap-2">
+                <Package className="w-4 h-4 text-[#5C5A54] dark:text-[#B4AFA6]" /> Historical Replaced Parts &amp; Consumables
               </h4>
-              <div className="overflow-x-auto rounded-xl border border-slate-800">
+              <div className="overflow-x-auto rounded-xl border border-[#E6E4DD] dark:border-[#302E2A]">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-800/80 text-[10px] uppercase font-mono text-slate-400">
+                  <thead className="bg-[#FAF9F6] dark:bg-[#1D1C19] text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] border-b border-[#EFECE6] dark:border-[#2A2824]">
                     <tr>
-                      <th className="p-2.5">Date (PHT)</th>
-                      <th className="p-2.5">Work Order</th>
-                      <th className="p-2.5">Part Code</th>
-                      <th className="p-2.5">Part Name</th>
-                      <th className="p-2.5 text-right">Quantity</th>
-                      <th className="p-2.5 text-right">Cost</th>
+                      <th className="px-3 py-2.5">Date (PHT)</th>
+                      <th className="px-3 py-2.5">Work Order</th>
+                      <th className="px-3 py-2.5">Part Code</th>
+                      <th className="px-3 py-2.5">Part Name</th>
+                      <th className="px-3 py-2.5 text-right">Quantity</th>
+                      <th className="px-3 py-2.5 text-right">Cost</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800 font-mono">
+                  <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2A2824] bg-white dark:bg-[#22211E]">
                     {partsUsed.map((p, idx) => (
-                      <tr key={idx} className="hover:bg-slate-800/40">
-                        <td className="p-2.5 text-slate-400">{formatPHTDate(p.issued_at)}</td>
-                        <td className="p-2.5 text-amber-400">{p.work_order_code}</td>
-                        <td className="p-2.5 text-slate-300">{p.part_code}</td>
-                        <td className="p-2.5 text-slate-200 font-sans">{p.part_name}</td>
-                        <td className="p-2.5 text-right">{p.quantity_used}</td>
-                        <td className="p-2.5 text-right text-emerald-400">{formatCurrency(p.total_cost)}</td>
+                      <tr key={idx} className="hover:bg-[#FAF9F6] dark:hover:bg-[#282623]">
+                        <td className="px-3 py-2.5 font-mono tabular-nums text-[#85827A] dark:text-[#8C877E]">{formatPHTDate(p.issued_at)}</td>
+                        <td className="px-3 py-2.5 font-mono font-medium text-[#191815] dark:text-[#F3F1EB]">{p.work_order_code}</td>
+                        <td className="px-3 py-2.5 font-mono text-[#5C5A54] dark:text-[#B4AFA6]">{p.part_code}</td>
+                        <td className="px-3 py-2.5 text-[#191815] dark:text-[#F3F1EB]">{p.part_name}</td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#191815] dark:text-[#F3F1EB]">{p.quantity_used}</td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#156B3E] dark:text-[#6EE7A8] font-medium">
+                          {formatCurrency(p.total_cost)}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -247,10 +316,10 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 bg-slate-850 border-t border-slate-800 flex items-center justify-end">
+        <div className="px-6 py-3.5 bg-[#FAF9F6] dark:bg-[#1D1C19] border-t border-[#EFECE6] dark:border-[#2A2824] flex items-center justify-end">
           <button
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs border border-slate-700"
+            className="px-4 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs border border-[#DFDDD5] dark:border-[#3A3731] cursor-pointer transition-colors"
           >
             Close History
           </button>

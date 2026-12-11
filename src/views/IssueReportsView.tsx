@@ -1,18 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Flag,
-  AlertTriangle,
   CheckCircle2,
   Clock,
   Search,
   Send,
   Trash2,
   UserCheck,
-  ShieldAlert,
   Wrench,
   Filter,
   MessageSquare,
-  XCircle,
   Camera,
   Image as ImageIcon,
   X,
@@ -52,17 +48,17 @@ const CATEGORY_OPTIONS: Array<{ value: IssueCategory; label: string; hint: strin
 ];
 
 const SEVERITY_OPTIONS: Array<{ value: IssueSeverity; label: string; badge: string }> = [
-  { value: 'low', label: 'Low', badge: 'bg-slate-700/60 text-slate-300 border-slate-600' },
-  { value: 'medium', label: 'Medium', badge: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
-  { value: 'high', label: 'High', badge: 'bg-orange-500/15 text-orange-300 border-orange-500/40' },
-  { value: 'critical', label: 'Critical', badge: 'bg-rose-500/20 text-rose-300 border-rose-500/40' },
+  { value: 'low', label: 'Low', badge: 'bg-[#F4F3EF] dark:bg-[#282623] text-[#57544D] dark:text-[#C7C3BA] border-[#E2E0D8] dark:border-[#36342F]' },
+  { value: 'medium', label: 'Medium', badge: 'bg-[#FEF7EC] dark:bg-[#2B1F11] text-[#9A4E0B] dark:text-[#F6B966] border-[#F4D9B0] dark:border-[#4D3418]' },
+  { value: 'high', label: 'High', badge: 'bg-[#FFF4EB] dark:bg-[#2E1A11] text-[#9A3412] dark:text-[#FDBA8C] border-[#F8D0B3] dark:border-[#522D1C]' },
+  { value: 'critical', label: 'Critical', badge: 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]' },
 ];
 
 const STATUS_META: Record<IssueStatus, { label: string; badge: string }> = {
-  open: { label: 'Open', badge: 'bg-rose-500/15 text-rose-300 border-rose-500/40' },
-  under_review: { label: 'Under Review', badge: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
-  resolved: { label: 'Resolved', badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
-  dismissed: { label: 'Dismissed', badge: 'bg-slate-700/50 text-slate-400 border-slate-600' },
+  open: { label: 'Open', badge: 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]' },
+  under_review: { label: 'Under Review', badge: 'bg-[#FEF7EC] dark:bg-[#2B1F11] text-[#9A4E0B] dark:text-[#F6B966] border-[#F4D9B0] dark:border-[#4D3418]' },
+  resolved: { label: 'Resolved', badge: 'bg-[#EEF8F2] dark:bg-[#13291D] text-[#156B3E] dark:text-[#6EE7A8] border-[#C5E8D4] dark:border-[#1F4A33]' },
+  dismissed: { label: 'Dismissed', badge: 'bg-[#F3F2EE] dark:bg-[#191815] text-[#716E67] dark:text-[#9E9990] border-[#E0DED6] dark:border-[#383631]' },
 };
 
 const getCategoryLabel = (category: string): string => {
@@ -303,119 +299,106 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
 
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-start gap-3.5">
-          <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${
-            isEmployee
-              ? 'bg-rose-500/15 border-rose-500/30 text-rose-400'
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-[#E6E4DD] dark:border-[#302E2A]">
+        <div>
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#191815] dark:text-[#F3F1EB] tracking-tight">
+            {isEmployee
+              ? 'Report an Issue or Error'
               : isSiteEngineer
-                ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-400'
+                ? 'Site Engineer Issue Reports'
                 : isManager
-                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-                  : 'bg-amber-500/15 border-amber-500/30 text-amber-400'
-          }`}>
-            <Flag className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-lg font-bold text-slate-100">
-              {isEmployee
-                ? 'Report an Issue or Error'
-                : isSiteEngineer
-                  ? 'Site Engineer Issue Reports (Read-Only)'
-                  : isManager
-                    ? 'Site Engineer Coordination Issues'
-                    : 'Employee Issue & Error Reports'}
-            </h2>
-            <p className="text-xs text-slate-400 mt-0.5 max-w-2xl">
-              {isEmployee
-                ? 'Report conflicting instructions, assignment errors, coordination issues, or safety concerns involving Site Engineers or Operations Managers directly for review.'
-                : isSiteEngineer
-                  ? 'Strict read-only view of field worker reports involving Site Engineers. Status triage and resolution are handled independently by Operations Managers and System Administrators.'
-                  : isManager
-                    ? 'Monitor and resolve field worker reports involving Site Engineer dispatch or coordination. Reports targeting Managers are routed confidentially to System Administrators.'
-                    : 'Review, triage, and resolve issues or errors reported by field employees involving Site Engineers and Operations Managers.'}
-            </p>
-          </div>
+                  ? 'Site Engineer Coordination Issues'
+                  : 'Employee Issue & Error Reports'}
+          </h1>
+          <p className="text-sm text-[#5C5A54] dark:text-[#B4AFA6] mt-1 max-w-2xl">
+            {isEmployee
+              ? 'Report conflicting instructions, assignment errors, coordination issues, or safety concerns involving Site Engineers or Operations Managers directly for review.'
+              : isSiteEngineer
+                ? 'Strict read-only view of field worker reports involving Site Engineers. Status triage and resolution are handled independently by Operations Managers and System Administrators.'
+                : isManager
+                  ? 'Monitor and resolve field worker reports involving Site Engineer dispatch or coordination. Reports targeting Managers are routed confidentially to System Administrators.'
+                  : 'Review, triage, and resolve issues or errors reported by field employees involving Site Engineers and Operations Managers.'}
+          </p>
         </div>
 
         {isSiteEngineer && (
-          <span className="px-3 py-1.5 rounded-lg bg-indigo-500/15 border border-indigo-500/35 text-indigo-300 text-xs font-mono font-semibold inline-flex items-center gap-1.5 shrink-0 self-start md:self-center">
+          <span className="px-3 py-1.5 rounded-lg bg-[#EFF5FF] dark:bg-[#142238] border border-[#C9DDFB] dark:border-[#243D63] text-[#1E4E8C] dark:text-[#93C5FD] text-xs font-medium inline-flex items-center gap-1.5 shrink-0 self-start md:self-end">
             <Eye className="w-3.5 h-3.5" /> Read-Only Access
           </span>
         )}
       </div>
 
       {feedback && (
-        <div className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${
-          feedback.type === 'success'
-            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-            : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
-        }`}>
+        <div
+          className={`px-4 py-3 rounded-xl border text-sm flex items-center justify-between gap-3 ${
+            feedback.type === 'success'
+              ? 'bg-[#EEF8F2] dark:bg-[#13291D] border-[#C5E8D4] dark:border-[#1F4A33] text-[#156B3E] dark:text-[#6EE7A8]'
+              : 'bg-[#FDF2F2] dark:bg-[#2D1616] border-[#F5C6C4] dark:border-[#522525] text-[#B42318] dark:text-[#FCA5A5]'
+          }`}
+        >
           <span>{feedback.message}</span>
           <button
             onClick={() => setFeedback(null)}
-            className="text-[11px] font-mono opacity-80 hover:opacity-100 cursor-pointer"
+            className="text-xs font-medium underline underline-offset-2 cursor-pointer shrink-0"
           >
             Dismiss
           </button>
         </div>
       )}
 
-      {/* KPI Strip for Admin, Manager & Site Engineer */}
+      {/* KPI Strip */}
       {canBrowseQueue && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 font-mono tabular-nums">
-          <div className="p-4 rounded-xl bg-slate-850 border border-slate-800">
-            <span className="text-[10px] text-slate-400 uppercase block">Open Reports</span>
-            <span className="text-2xl font-bold text-rose-400 mt-1 block">{stats.open}</span>
-            <span className="text-[10px] text-slate-500">Awaiting triage</span>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
+          <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
+            <span className="text-xs font-medium text-[#5C5A54] dark:text-[#B4AFA6] block">Open Reports</span>
+            <span className="font-serif text-3xl font-semibold text-[#B42318] dark:text-[#FCA5A5] mt-1.5 block">{stats.open}</span>
+            <span className="text-xs text-[#85827A] dark:text-[#8C877E] mt-1 block">Awaiting triage</span>
           </div>
-          <div className="p-4 rounded-xl bg-slate-850 border border-slate-800">
-            <span className="text-[10px] text-slate-400 uppercase block">Under Review</span>
-            <span className="text-2xl font-bold text-amber-400 mt-1 block">{stats.underReview}</span>
-            <span className="text-[10px] text-slate-500">Active investigation</span>
+          <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
+            <span className="text-xs font-medium text-[#5C5A54] dark:text-[#B4AFA6] block">Under Review</span>
+            <span className="font-serif text-3xl font-semibold text-[#9A4E0B] dark:text-[#F6B966] mt-1.5 block">{stats.underReview}</span>
+            <span className="text-xs text-[#85827A] dark:text-[#8C877E] mt-1 block">Active investigation</span>
           </div>
-          <div className="p-4 rounded-xl bg-slate-850 border border-slate-800">
-            <span className="text-[10px] text-slate-400 uppercase block">High / Critical Open</span>
-            <span className="text-2xl font-bold text-orange-400 mt-1 block">{stats.highCritical}</span>
-            <span className="text-[10px] text-slate-500">Priority escalations</span>
+          <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
+            <span className="text-xs font-medium text-[#5C5A54] dark:text-[#B4AFA6] block">High / Critical Open</span>
+            <span className="font-serif text-3xl font-semibold text-[#9A3412] dark:text-[#FDBA8C] mt-1.5 block">{stats.highCritical}</span>
+            <span className="text-xs text-[#85827A] dark:text-[#8C877E] mt-1 block">Priority escalations</span>
           </div>
-          <div className="p-4 rounded-xl bg-slate-850 border border-slate-800">
-            <span className="text-[10px] text-slate-400 uppercase block">Resolved</span>
-            <span className="text-2xl font-bold text-emerald-400 mt-1 block">{stats.resolved}</span>
-            <span className="text-[10px] text-slate-500">Total reports: {stats.total}</span>
+          <div className="p-5 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)]">
+            <span className="text-xs font-medium text-[#5C5A54] dark:text-[#B4AFA6] block">Resolved</span>
+            <span className="font-serif text-3xl font-semibold text-[#156B3E] dark:text-[#6EE7A8] mt-1.5 block">{stats.resolved}</span>
+            <span className="text-xs text-[#85827A] dark:text-[#8C877E] mt-1 block">Total reports: {stats.total}</span>
           </div>
         </div>
       )}
 
       {/* Employee Report Submission Form */}
       {isEmployee && (
-        <form onSubmit={handleSubmitReport} className="p-5 rounded-2xl bg-slate-850 border border-slate-800 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-rose-400" /> Submit New Issue / Error Report
-            </h3>
-            <span className="text-[10px] font-mono text-slate-400">
-              Logged securely in Audit Trail
-            </span>
+        <form onSubmit={handleSubmitReport} className="p-6 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] space-y-5">
+          <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-[#EFECE6] dark:border-[#2A2824]">
+            <h2 className="font-serif text-lg font-semibold text-[#191815] dark:text-[#F3F1EB]">
+              Submit New Issue Report
+            </h2>
+            <span className="text-xs text-[#85827A] dark:text-[#8C877E]">Logged securely in Audit Trail</span>
           </div>
 
           {targetUsers.length === 0 && !loading && (
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
+            <div className="p-3.5 rounded-xl bg-[#FEF7EC] dark:bg-[#2B1F11] border border-[#F4D9B0] dark:border-[#4D3418] text-[#9A4E0B] dark:text-[#F6B966] text-xs">
               No active Site Engineer or Manager accounts are currently registered. Once an Admin approves a Site Engineer or Manager account, they will appear here for selection.
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div>
-              <label className="block text-[11px] font-mono uppercase text-slate-400 mb-1">
+              <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium mb-1">
                 Person Involved (Site Engineer / Manager) *
               </label>
               <select
                 value={reportedUserId}
                 onChange={(e) => setReportedUserId(e.target.value)}
                 required
-                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-rose-500"
+                className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
               >
                 <option value="">-- Select Site Engineer or Manager --</option>
                 {targetUsers.map((u) => (
@@ -427,13 +410,13 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
             </div>
 
             <div>
-              <label className="block text-[11px] font-mono uppercase text-slate-400 mb-1">
+              <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium mb-1">
                 Related Work Order (Optional)
               </label>
               <select
                 value={workOrderId}
                 onChange={(e) => setWorkOrderId(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-rose-500"
+                className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
               >
                 <option value="">-- Not tied to a specific work order --</option>
                 {workOrders.map((wo) => (
@@ -445,13 +428,13 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
             </div>
 
             <div>
-              <label className="block text-[11px] font-mono uppercase text-slate-400 mb-1">
+              <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium mb-1">
                 Issue Category *
               </label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as IssueCategory)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-rose-500"
+                className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
               >
                 {CATEGORY_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -459,13 +442,13 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                   </option>
                 ))}
               </select>
-              <p className="text-[10px] text-slate-500 mt-1">
+              <p className="text-[11px] text-[#85827A] dark:text-[#8C877E] mt-1">
                 {CATEGORY_OPTIONS.find((c) => c.value === category)?.hint}
               </p>
             </div>
 
             <div>
-              <label className="block text-[11px] font-mono uppercase text-slate-400 mb-1">
+              <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium mb-1">
                 Severity Level *
               </label>
               <div className="grid grid-cols-4 gap-2">
@@ -474,10 +457,10 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                     key={opt.value}
                     type="button"
                     onClick={() => setSeverity(opt.value)}
-                    className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
+                    className={`py-2 px-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                       severity === opt.value
-                        ? opt.badge + ' ring-1 ring-white/30'
-                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
+                        ? opt.badge + ' ring-1 ring-[#191815]/20 dark:ring-[#F3F1EB]/25 font-semibold'
+                        : 'bg-white dark:bg-[#22211E] border-[#DFDDD5] dark:border-[#3A3731] text-[#5C5A54] dark:text-[#B4AFA6] hover:text-[#191815] dark:hover:text-[#F3F1EB]'
                     }`}
                   >
                     {opt.label}
@@ -487,8 +470,8 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
             </div>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-mono uppercase text-slate-400 mb-1">
+          <div className="text-xs">
+            <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium mb-1">
               Issue Summary / Subject *
             </label>
             <input
@@ -498,12 +481,12 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
               maxLength={140}
               required
               placeholder="e.g., Conflicting lock-out instruction on Inverter INV-02 dispatch"
-              className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-rose-500"
+              className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
             />
           </div>
 
-          <div>
-            <label className="block text-[11px] font-mono uppercase text-slate-400 mb-1">
+          <div className="text-xs">
+            <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium mb-1">
               Detailed Description of the Error or Coordination Issue *
             </label>
             <textarea
@@ -513,21 +496,21 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
               maxLength={2000}
               required
               placeholder="Explain what happened, which instructions or assignments conflicted, and any operational or safety impact..."
-              className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-rose-500 resize-y"
+              className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6] resize-y"
             />
           </div>
 
           {/* Picture / Evidence Upload */}
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 text-xs">
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <label className="text-[11px] font-mono uppercase text-slate-400 flex items-center gap-1.5">
-                <Camera className="w-3.5 h-3.5 text-cyan-400" /> Attach Pictures / Evidence (Optional, up to 4)
+              <label className="text-[#5C5A54] dark:text-[#B4AFA6] font-medium flex items-center gap-1.5">
+                <Camera className="w-3.5 h-3.5 text-[#85827A] dark:text-[#8C877E]" /> Attach Pictures / Evidence (Optional, up to 4)
               </label>
               <label
-                className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                className={`px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
                   attachments.length >= 4
-                    ? 'bg-slate-900 border-slate-800 text-slate-500 cursor-not-allowed'
-                    : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/40 text-cyan-300 cursor-pointer'
+                    ? 'bg-[#FAF9F6] dark:bg-[#1D1C19] border-[#E6E4DD] dark:border-[#302E2A] text-[#9B978F] dark:text-[#78746C] cursor-not-allowed'
+                    : 'bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] cursor-pointer'
                 }`}
               >
                 <ImageIcon className="w-3.5 h-3.5" />
@@ -544,16 +527,16 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
             </div>
 
             {attachments.length > 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {attachments.map((att, idx) => (
                   <div
                     key={`${att.file_name}-${idx}`}
-                    className="relative group rounded-xl bg-slate-900 border border-slate-700 overflow-hidden"
+                    className="relative group rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#E6E4DD] dark:border-[#302E2A] overflow-hidden"
                   >
                     <button
                       type="button"
                       onClick={() => setPreviewImage({ src: att.file_data, name: att.file_name })}
-                      className="block w-full h-24 bg-slate-950 cursor-zoom-in"
+                      className="block w-full h-24 bg-[#191815] cursor-zoom-in"
                     >
                       <img
                         src={att.file_data}
@@ -565,11 +548,11 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                       type="button"
                       onClick={() => handleRemovePhoto(idx)}
                       title="Remove picture"
-                      className="absolute top-1.5 right-1.5 p-1 rounded-md bg-slate-950/85 hover:bg-rose-600 text-slate-200 transition-colors cursor-pointer"
+                      className="absolute top-1.5 right-1.5 p-1 rounded-md bg-[#191815]/80 dark:bg-black/85 hover:bg-[#B42318] text-white transition-colors cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
-                    <div className="px-2 py-1 text-[10px] font-mono text-slate-400 truncate border-t border-slate-800">
+                    <div className="px-2 py-1 text-[11px] font-mono text-[#5C5A54] dark:text-[#B4AFA6] truncate border-t border-[#EFECE6] dark:border-[#2A2824]">
                       {att.file_name}
                     </div>
                   </div>
@@ -578,11 +561,11 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
             )}
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex justify-end pt-2 border-t border-[#EFECE6] dark:border-[#2A2824]">
             <button
               type="submit"
               disabled={submitting || targetUsers.length === 0}
-              className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-2 transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-[#191815] dark:bg-[#F3F1EB] hover:bg-[#2F2D28] dark:hover:bg-[#E2DFD7] disabled:opacity-50 text-white dark:text-[#191815] font-medium text-xs flex items-center gap-2 transition-colors cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
               {submitting ? 'Submitting Report...' : 'Submit Issue Report'}
@@ -591,26 +574,26 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
         </form>
       )}
 
-      {/* Filter Bar (Admin, Manager & Site Engineer) */}
+      {/* Filter Bar */}
       {canBrowseQueue && (
-        <div className="p-4 rounded-xl bg-slate-850 border border-slate-800 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between text-xs">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-3.5 h-3.5 text-[#85827A] dark:text-[#8C877E] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search code, employee, Site Engineer, work order..."
-              className="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-amber-500"
+              className="w-full pl-9 pr-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <Filter className="w-3.5 h-3.5 text-slate-400 hidden sm:block" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Filter className="w-3.5 h-3.5 text-[#85827A] dark:text-[#8C877E] hidden sm:block" />
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-xs"
+              className="px-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
             >
               <option value="all">All Statuses</option>
               <option value="open">Open</option>
@@ -622,7 +605,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
             <select
               value={severityFilter}
               onChange={(e) => setSeverityFilter(e.target.value)}
-              className="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-xs"
+              className="px-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
             >
               <option value="all">All Severities</option>
               <option value="critical">Critical</option>
@@ -634,7 +617,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-xs"
+              className="px-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
             >
               <option value="all">All Categories</option>
               {CATEGORY_OPTIONS.map((c) => (
@@ -648,16 +631,15 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
       )}
 
       {/* Reports Feed */}
-      <div className="p-5 rounded-2xl bg-slate-850 border border-slate-800 space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2 tabular-nums">
-            <ShieldAlert className="w-4 h-4 text-amber-400" />
+      <section className="rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] shadow-[0_1px_2px_rgba(25,24,21,0.03)] overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#EFECE6] dark:border-[#2A2824] flex items-center justify-between flex-wrap gap-2">
+          <h2 className="font-serif text-lg font-semibold text-[#191815] dark:text-[#F3F1EB] tabular-nums">
             {isEmployee
               ? `My Submitted Issue Reports (${filteredReports.length})`
               : isSiteEngineer
-                ? `Site Engineer Issue Reports Queue (${filteredReports.length})`
+                ? `Site Engineer Issue Reports (${filteredReports.length})`
                 : `Reported Issues Queue (${filteredReports.length})`}
-          </h3>
+          </h2>
           {canBrowseQueue && (searchTerm || statusFilter !== 'all' || severityFilter !== 'all' || categoryFilter !== 'all') && (
             <button
               type="button"
@@ -667,7 +649,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                 setSeverityFilter('all');
                 setCategoryFilter('all');
               }}
-              className="text-[11px] font-mono text-amber-400 hover:text-amber-300 cursor-pointer"
+              className="text-xs font-medium text-[#B45309] dark:text-[#F5B041] hover:underline cursor-pointer"
             >
               Reset Filters
             </button>
@@ -675,12 +657,12 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
         </div>
 
         {loading ? (
-          <div className="p-10 text-center text-slate-400 text-xs">
-            <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-amber-400" />
+          <div className="p-12 text-center text-[#85827A] dark:text-[#8C877E] text-sm">
+            <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-[#191815] dark:text-[#F3F1EB]" />
             Loading issue reports...
           </div>
         ) : filteredReports.length === 0 ? (
-          <div className="p-8 rounded-xl bg-slate-900/50 border border-dashed border-slate-800 text-center text-slate-500 text-xs">
+          <div className="p-12 text-center text-[#85827A] dark:text-[#8C877E] text-sm">
             {isEmployee
               ? 'You have not submitted any issue reports yet.'
               : isSiteEngineer && reports.length === 0
@@ -688,76 +670,76 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                 : 'No issue reports match the selected filters.'}
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="divide-y divide-[#EFECE6] dark:divide-[#2A2824]">
             {filteredReports.map((report) => {
               const statusMeta = STATUS_META[report.status] || STATUS_META.open;
               const isEditing = activeReviewId === report.id;
               const targetIsEngineer = report.reported_user_role === 'site_engineer';
 
               return (
-                <div
-                  key={report.id}
-                  className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-3 text-xs"
-                >
+                <article key={report.id} className="p-6 space-y-4 text-xs">
                   {/* Top Row */}
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="space-y-1">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono font-bold text-amber-400">{report.report_code}</span>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase font-bold border ${statusMeta.badge}`}>
+                        <span className="font-mono font-semibold text-[#B45309] dark:text-[#F5B041]">{report.report_code}</span>
+                        <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${statusMeta.badge}`}>
                           {statusMeta.label}
                         </span>
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase font-bold border ${getSeverityBadge(report.severity)}`}>
+                        <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium capitalize border ${getSeverityBadge(report.severity)}`}>
                           {report.severity}
                         </span>
-                        <span className="px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300 border border-slate-700">
+                        <span className="text-[#85827A] dark:text-[#8C877E]">·</span>
+                        <span className="text-[#5C5A54] dark:text-[#B4AFA6] font-medium">
                           {getCategoryLabel(report.category)}
                         </span>
                       </div>
-                      <h4 className="text-sm font-bold text-slate-100">{report.title}</h4>
+                      <h3 className="text-base font-semibold text-[#191815] dark:text-[#F3F1EB]">{report.title}</h3>
                     </div>
 
-                    <div className="text-right font-mono text-[10px] text-slate-500">
+                    <div className="text-right font-mono tabular-nums text-[11px] text-[#85827A] dark:text-[#8C877E]">
                       <div>Submitted: {formatPHTDateTime(report.created_at)}</div>
                       {report.resolved_at && (
-                        <div className="text-emerald-400 mt-0.5">
+                        <div className="text-[#156B3E] dark:text-[#6EE7A8] mt-0.5">
                           Updated: {formatPHTDateTime(report.resolved_at)}
                         </div>
                       )}
                     </div>
                   </div>
 
-                  {/* Metadata Strip: Reporter -> Reported Person + Optional Work Order */}
-                  <div className="flex flex-wrap items-center gap-3 p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80 text-[11px]">
+                  {/* Metadata Strip */}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824] text-xs">
                     <div>
-                      <span className="text-slate-500">Reported By: </span>
-                      <span className="text-slate-200 font-semibold">{report.reporter_name || 'Employee'}</span>
+                      <span className="text-[#85827A] dark:text-[#8C877E]">Reported by: </span>
+                      <span className="text-[#191815] dark:text-[#F3F1EB] font-medium">{report.reporter_name || 'Employee'}</span>
                       {report.reporter_employee_id && (
-                        <span className="text-slate-500 font-mono ml-1">({report.reporter_employee_id})</span>
+                        <span className="text-[#85827A] dark:text-[#8C877E] font-mono ml-1">({report.reporter_employee_id})</span>
                       )}
                     </div>
 
-                    <span className="text-slate-600">•</span>
+                    <span className="text-[#DFDDD5] dark:text-[#3A3731]">|</span>
 
                     <div className="flex items-center gap-1.5">
-                      <span className="text-slate-500">Involves: </span>
-                      <span className="text-slate-100 font-semibold">{report.reported_user_name || 'Supervisor'}</span>
-                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono uppercase font-bold ${
-                        targetIsEngineer
-                          ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                          : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                      }`}>
+                      <span className="text-[#85827A] dark:text-[#8C877E]">Involves: </span>
+                      <span className="text-[#191815] dark:text-[#F3F1EB] font-medium">{report.reported_user_name || 'Supervisor'}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[11px] font-medium ${
+                          targetIsEngineer
+                            ? 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD]'
+                            : 'bg-[#EEF8F2] dark:bg-[#13291D] text-[#156B3E] dark:text-[#6EE7A8]'
+                        }`}
+                      >
                         {getRoleLabel(report.reported_user_role)}
                       </span>
                     </div>
 
                     {report.work_order_id && report.work_order_code && (
                       <>
-                        <span className="text-slate-600">•</span>
+                        <span className="text-[#DFDDD5] dark:text-[#3A3731]">|</span>
                         <button
                           type="button"
                           onClick={() => onSelectWorkOrder && onSelectWorkOrder(report.work_order_id!)}
-                          className="inline-flex items-center gap-1 text-cyan-400 hover:text-cyan-300 font-mono cursor-pointer"
+                          className="inline-flex items-center gap-1 text-[#B45309] dark:text-[#F5B041] hover:underline font-mono font-medium cursor-pointer"
                         >
                           <Wrench className="w-3 h-3" /> {report.work_order_code}
                         </button>
@@ -766,15 +748,15 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                   </div>
 
                   {/* Description */}
-                  <p className="text-slate-300 leading-relaxed whitespace-pre-line">
+                  <p className="text-sm text-[#191815] dark:text-[#F3F1EB] leading-relaxed whitespace-pre-line">
                     {report.description}
                   </p>
 
                   {/* Attached Evidence Photos */}
                   {report.attachments && report.attachments.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="text-[10px] font-mono uppercase text-cyan-400 font-bold flex items-center gap-1.5">
-                        <ImageIcon className="w-3.5 h-3.5" /> Attached Pictures ({report.attachments.length})
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] flex items-center gap-1.5">
+                        <ImageIcon className="w-3.5 h-3.5" /> Attached pictures ({report.attachments.length})
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                         {report.attachments.map((att, idx) => (
@@ -782,16 +764,16 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                             key={`${report.id}-img-${idx}`}
                             type="button"
                             onClick={() => setPreviewImage({ src: att.file_data, name: att.file_name })}
-                            className="group relative rounded-lg overflow-hidden border border-slate-700/80 bg-slate-950 h-24 flex items-center justify-center cursor-zoom-in"
+                            className="group relative rounded-xl overflow-hidden border border-[#DFDDD5] dark:border-[#3A3731] bg-[#191815] h-24 flex items-center justify-center cursor-zoom-in"
                           >
                             <img
                               src={att.file_data}
                               alt={att.file_name}
                               className="w-full h-full object-cover"
                             />
-                            <div className="absolute inset-0 bg-slate-950/0 group-hover:bg-slate-950/45 transition-colors flex items-center justify-center">
-                              <span className="opacity-0 group-hover:opacity-100 transition-opacity px-2 py-0.5 rounded bg-slate-900/90 border border-slate-700 text-slate-100 text-[10px] font-mono inline-flex items-center gap-1">
-                                <ZoomIn className="w-3 h-3 text-cyan-400" /> View
+                            <div className="absolute inset-0 bg-[#191815]/0 group-hover:bg-[#191815]/45 transition-colors flex items-center justify-center">
+                              <span className="opacity-0 group-hover:opacity-100 transition-opacity px-2.5 py-1 rounded-md bg-white dark:bg-[#22211E] text-[#191815] dark:text-[#F3F1EB] text-[11px] font-medium inline-flex items-center gap-1">
+                                <ZoomIn className="w-3 h-3" /> View
                               </span>
                             </div>
                           </button>
@@ -800,31 +782,31 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                     </div>
                   )}
 
-                  {/* Resolution Notes Display */}
+                  {/* Resolution Notes */}
                   {report.resolution_notes && !isEditing && (
-                    <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/25 space-y-1">
-                      <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase text-emerald-400 font-bold">
+                    <div className="p-3.5 rounded-xl bg-[#EEF8F2] dark:bg-[#13291D] border border-[#C5E8D4] dark:border-[#1F4A33] space-y-1">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#156B3E] dark:text-[#6EE7A8]">
                         <MessageSquare className="w-3.5 h-3.5" />
-                        Resolution / Review Notes {report.resolved_by_name ? `— by ${report.resolved_by_name}` : ''}
+                        Resolution notes {report.resolved_by_name ? `— ${report.resolved_by_name}` : ''}
                       </div>
-                      <p className="text-slate-200 text-xs">{report.resolution_notes}</p>
+                      <p className="text-[#191815] dark:text-[#F3F1EB] text-xs leading-relaxed">{report.resolution_notes}</p>
                     </div>
                   )}
 
                   {/* Admin / Manager Triage Actions */}
                   {(isAdmin || isManager) && (
-                    <div className="pt-2 border-t border-slate-800/80">
+                    <div className="pt-3 border-t border-[#EFECE6] dark:border-[#2A2824]">
                       {isEditing ? (
-                        <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-700 space-y-3">
+                        <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#E6E4DD] dark:border-[#302E2A] space-y-3">
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
-                              <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                              <label className="block text-[11px] font-medium text-[#5C5A54] dark:text-[#B4AFA6] mb-1">
                                 Update Status
                               </label>
                               <select
                                 value={reviewStatus}
                                 onChange={(e) => setReviewStatus(e.target.value as IssueStatus)}
-                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs"
+                                className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] text-xs"
                               >
                                 <option value="open">Open</option>
                                 <option value="under_review">Under Review</option>
@@ -833,7 +815,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                               </select>
                             </div>
                             <div className="sm:col-span-2">
-                              <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                              <label className="block text-[11px] font-medium text-[#5C5A54] dark:text-[#B4AFA6] mb-1">
                                 Resolution / Action Notes
                               </label>
                               <input
@@ -841,7 +823,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                                 value={resolutionNotes}
                                 onChange={(e) => setResolutionNotes(e.target.value)}
                                 placeholder="Document corrective action, clarification given, or outcome..."
-                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 text-xs"
+                                className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] text-xs"
                               />
                             </div>
                           </div>
@@ -849,7 +831,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                             <button
                               type="button"
                               onClick={() => setActiveReviewId(null)}
-                              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] border border-[#DFDDD5] dark:border-[#3A3731] text-[#5C5A54] dark:text-[#B4AFA6] text-xs cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -857,7 +839,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                               type="button"
                               disabled={updatingId === report.id}
                               onClick={() => handleSaveReview(report.id)}
-                              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                              className="px-3.5 py-1.5 rounded-lg bg-[#191815] dark:bg-[#F3F1EB] hover:bg-[#2F2D28] dark:hover:bg-[#E2DFD7] text-white dark:text-[#191815] font-medium text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               {updatingId === report.id ? 'Saving...' : 'Save Review'}
@@ -866,32 +848,30 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                         </div>
                       ) : (
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenReview(report)}
-                              className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <UserCheck className="w-3.5 h-3.5" /> Update Status / Add Resolution
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReview(report)}
+                            className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] font-medium text-xs flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <UserCheck className="w-3.5 h-3.5 text-[#5C5A54] dark:text-[#B4AFA6]" /> Update Status / Add Resolution
+                          </button>
 
-                          {isAdmin && (
-                            confirmDeleteId === report.id ? (
-                              <div className="inline-flex items-center gap-1.5 bg-rose-950/60 border border-rose-500/40 rounded-lg px-2.5 py-1">
-                                <span className="text-rose-200 font-mono text-[11px]">Delete report?</span>
+                          {isAdmin &&
+                            (confirmDeleteId === report.id ? (
+                              <div className="inline-flex items-center gap-1.5 bg-[#FDF2F2] dark:bg-[#2D1616] border border-[#F5C6C4] dark:border-[#522525] rounded-lg px-2.5 py-1">
+                                <span className="text-[#B42318] dark:text-[#FCA5A5] font-medium text-xs">Delete report?</span>
                                 <button
                                   type="button"
                                   disabled={updatingId === report.id}
                                   onClick={() => handleDeleteReport(report.id)}
-                                  className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-[11px] cursor-pointer"
+                                  className="px-2 py-0.5 rounded bg-[#B42318] hover:bg-[#991B1B] text-white font-medium text-xs cursor-pointer"
                                 >
                                   Confirm
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteId(null)}
-                                  className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[11px] cursor-pointer"
+                                  className="px-2 py-0.5 rounded bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#5C5A54] dark:text-[#B4AFA6] text-xs cursor-pointer"
                                 >
                                   Cancel
                                 </button>
@@ -900,60 +880,59 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(report.id)}
-                                className="px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs flex items-center gap-1 cursor-pointer"
+                                className="px-2.5 py-1.5 rounded-lg text-[#85827A] dark:text-[#8C877E] hover:text-[#B42318] dark:hover:text-[#FCA5A5] hover:bg-[#FDF2F2] dark:hover:bg-[#3A1B1B] text-xs flex items-center gap-1 transition-colors cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" /> Delete
                               </button>
-                            )
-                          )}
+                            ))}
                         </div>
                       )}
                     </div>
                   )}
-                </div>
+                </article>
               );
             })}
           </div>
         )}
-      </div>
+      </section>
 
       {/* Fullscreen Picture Preview Lightbox */}
       {previewImage && (
         <div
-          className="fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-[#191815]/80 dark:bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setPreviewImage(null)}
         >
           <div
-            className="relative max-w-4xl w-full bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl"
+            className="relative max-w-4xl w-full bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] rounded-2xl overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-4 py-3 bg-slate-850 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-xs font-mono min-w-0">
-                <ImageIcon className="w-4 h-4 text-cyan-400 shrink-0" />
-                <span className="text-slate-200 truncate">{previewImage.name}</span>
+            <div className="flex items-center justify-between px-5 py-3.5 bg-[#FAF9F6] dark:bg-[#1D1C19] border-b border-[#EFECE6] dark:border-[#2A2824]">
+              <div className="flex items-center gap-2 text-xs min-w-0">
+                <ImageIcon className="w-4 h-4 text-[#85827A] dark:text-[#8C877E] shrink-0" />
+                <span className="text-[#191815] dark:text-[#F3F1EB] font-medium truncate">{previewImage.name}</span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <a
                   href={previewImage.src}
                   download={previewImage.name}
-                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono flex items-center gap-1 border border-slate-700"
+                  className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#191815] dark:text-[#F3F1EB] text-xs font-medium flex items-center gap-1.5 border border-[#DFDDD5] dark:border-[#3A3731]"
                 >
-                  <Download className="w-3.5 h-3.5 text-cyan-400" /> Download
+                  <Download className="w-3.5 h-3.5" /> Download
                 </a>
                 <button
                   type="button"
                   onClick={() => setPreviewImage(null)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                  className="p-1.5 rounded-lg text-[#5C5A54] dark:text-[#B4AFA6] hover:text-[#191815] dark:hover:text-[#F3F1EB] hover:bg-[#EFECE6] dark:hover:bg-[#2E2C28] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
-            <div className="p-4 bg-slate-950 flex items-center justify-center max-h-[80vh] overflow-auto">
+            <div className="p-4 bg-[#191815] flex items-center justify-center max-h-[80vh] overflow-auto">
               <img
                 src={previewImage.src}
                 alt={previewImage.name}
-                className="max-w-full max-h-[72vh] object-contain rounded"
+                className="max-w-full max-h-[72vh] object-contain rounded-lg"
               />
             </div>
           </div>

@@ -16,11 +16,21 @@ apiRouter.post('/system/reset-clean', async (_req: Request, res: Response) => {
 
 // Helper to format Philippine Standard Time (UTC+8)
 export function getPhilippineTimestamp(): string {
-  const now = new Date();
-  const phtOffset = 8 * 60; // PHT is UTC+8
-  const utc = now.getTime() + now.getTimezoneOffset() * 60000;
-  const pht = new Date(utc + phtOffset * 60000);
+  const pht = new Date(Date.now() + 8 * 60 * 60 * 1000);
   return pht.toISOString().replace('T', ' ').substring(0, 19);
+}
+
+// Helper to compute next sequential code (e.g. WO-2026-0001) safe after deletions
+function computeNextSequence(codes: Array<string | null | undefined>, prefix: string): string {
+  let maxSeq = 0;
+  for (const code of codes) {
+    if (!code || !code.startsWith(prefix)) continue;
+    const suffix = parseInt(code.slice(prefix.length), 10);
+    if (!Number.isNaN(suffix) && suffix > maxSeq) {
+      maxSeq = suffix;
+    }
+  }
+  return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
 }
 
 // Helper to log audit trail
@@ -84,7 +94,10 @@ apiRouter.post('/auth/login', async (req: Request, res: Response) => {
     return res.status(403).json({ error: 'Account is deactivated. Contact Administrator.' });
   }
 
-  const valid = password === '123456' || (user.password_hash && bcrypt.compareSync(password, user.password_hash));
+  const hasBcryptHash = typeof user.password_hash === 'string' && user.password_hash.startsWith('$2');
+  const valid = hasBcryptHash
+    ? bcrypt.compareSync(password, user.password_hash)
+    : Boolean(user.password_hash) && user.password_hash === password;
   if (!valid) {
     return res.status(401).json({ error: 'Invalid username or password' });
   }
@@ -95,99 +108,11 @@ apiRouter.post('/auth/login', async (req: Request, res: Response) => {
   res.json({ user: safeUser });
 });
 
-// Employee / Manager Sign Up Request Endpoint (Requires Admin Approval)
-apiRouter.post('/auth/register', async (req: Request, res: Response) => {
-  const { full_name, email, password, role, employee_id, department, phone } = req.body;
-
-  if (!full_name || !email || !password) {
-    return res.status(400).json({ error: 'Full name, email address, and password are required' });
-  }
-
-  const targetRole =
-    role === 'manager'
-      ? 'manager'
-      : role === 'site_engineer'
-        ? 'site_engineer'
-        : 'employee';
-  const cleanEmail = email.trim().toLowerCase();
-
-  // Validate email format
-  if (!cleanEmail.includes('@') || !cleanEmail.includes('.')) {
-    return res.status(400).json({ error: 'Please enter a valid email address (e.g. name@sunpeak.ph)' });
-  }
-
-  // Check if email already used (STRICT REQUIREMENT: Used email is not allowed)
-  const existingEmail = await db.prepare('SELECT id, email FROM users WHERE LOWER(email) = ?').get(cleanEmail) as any;
-  if (existingEmail) {
-    return res.status(400).json({
-      error: `The email address "${cleanEmail}" is already registered. Used email is not allowed. Please enter a different email.`,
-      field: 'email'
-    });
-  }
-
-  // Generate or sanitize employee ID
-  let cleanEmpId = (employee_id || '').trim();
-  if (!cleanEmpId) {
-    if (targetRole === 'manager') {
-      const countRow = await db.prepare("SELECT count(*) as count FROM users WHERE role = 'manager'").get() as any;
-      cleanEmpId = `EMP-MGR-${(countRow?.count || 0) + 101}`;
-    } else if (targetRole === 'site_engineer') {
-      const countRow = await db.prepare("SELECT count(*) as count FROM users WHERE role = 'site_engineer'").get() as any;
-      cleanEmpId = `EMP-ENG-${(countRow?.count || 0) + 101}`;
-    } else {
-      const countRow = await db.prepare("SELECT count(*) as count FROM users WHERE role IN ('employee', 'technician')").get() as any;
-      cleanEmpId = `EMP-TEC-${(countRow?.count || 0) + 101}`;
-    }
-  } else {
-    // Check if employee ID already in use
-    const existingId = await db.prepare('SELECT id FROM users WHERE LOWER(employee_id) = ?').get(cleanEmpId.toLowerCase()) as any;
-    if (existingId) {
-      return res.status(400).json({
-        error: `Employee ID "${cleanEmpId}" is already assigned to another staff member. Please use another ID.`,
-        field: 'employee_id'
-      });
-    }
-  }
-
-  if (password.length < 4) {
-    return res.status(400).json({ error: 'Password must be at least 4 characters long' });
-  }
-
-  const salt = bcrypt.genSaltSync(10);
-  const password_hash = bcrypt.hashSync(password, salt);
-
-  try {
-    const result = await db.prepare(`
-      INSERT INTO users (employee_id, full_name, email, password_hash, role, department, phone, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
-    `).run(
-      cleanEmpId,
-      full_name.trim(),
-      cleanEmail,
-      password_hash,
-      targetRole,
-      (department || 'Electrical Maintenance').trim(),
-      (phone || '').trim()
-    );
-
-    const newUserId = Number(result.lastInsertRowid);
-    const createdUser = await db.prepare('SELECT id, employee_id, full_name, email, role, department, phone, status, created_at FROM users WHERE id = ?').get(newUserId) as any;
-
-    await logAudit(newUserId, cleanEmail, targetRole, 'ACCOUNT_REGISTRATION_REQUEST', 'users', String(newUserId), { employee_id: cleanEmpId, full_name, role: targetRole, status: 'pending' }, req);
-
-    res.status(201).json({
-      message: 'Registration submitted! Your account is pending Administrator approval before you can sign in.',
-      user: createdUser,
-    });
-  } catch (err: any) {
-    if (err.message && err.message.includes('UNIQUE constraint failed: users.email')) {
-      return res.status(400).json({ error: 'Used email is not allowed. This email address is already in use.' });
-    }
-    if (err.message && err.message.includes('UNIQUE constraint failed: users.employee_id')) {
-      return res.status(400).json({ error: 'This Employee ID is already registered.' });
-    }
-    res.status(500).json({ error: err.message || 'Failed to create account request' });
-  }
+// Public self-registration is disabled — only Administrators can create accounts
+apiRouter.post('/auth/register', async (_req: Request, res: Response) => {
+  return res.status(403).json({
+    error: 'Public self-registration is disabled. Accounts can only be created by a System Administrator.',
+  });
 });
 
 apiRouter.post('/auth/switch-demo', async (_req: Request, res: Response) => {
@@ -208,7 +133,7 @@ apiRouter.get('/users', async (_req: Request, res: Response) => {
   const users = await db.prepare(`
     SELECT u.id, u.employee_id, u.full_name, u.email, u.role, u.department, u.phone, u.status, u.created_at,
            COUNT(CASE WHEN wo.status IN ('assigned', 'acknowledged', 'in_progress', 'on_hold') THEN 1 END) as active_workload,
-           COUNT(CASE WHEN wo.status = 'approved' THEN 1 END) as completed_jobs
+           COUNT(CASE WHEN wo.status IN ('approved', 'closed') THEN 1 END) as completed_jobs
     FROM users u
     LEFT JOIN work_orders wo ON wo.assigned_technician_id = u.id
     GROUP BY u.id
@@ -218,25 +143,56 @@ apiRouter.get('/users', async (_req: Request, res: Response) => {
 });
 
 apiRouter.post('/users', async (req: Request, res: Response) => {
-  const { employee_id, full_name, email, password, role, department, phone } = req.body;
-  if (!employee_id || !full_name || !email || !password || !role) {
-    return res.status(400).json({ error: 'Required user fields are missing' });
+  const { employee_id, full_name, email, password, role, department, phone, created_by_id } = req.body;
+
+  // Enforce Administrator-only account provisioning
+  if (!created_by_id) {
+    return res.status(403).json({ error: 'Unauthorized: Only an active System Administrator can create accounts.' });
   }
+  const actor = await db.prepare('SELECT id, email, role, status FROM users WHERE id = ?').get(created_by_id) as any;
+  if (!actor || actor.role !== 'admin' || actor.status !== 'active') {
+    return res.status(403).json({ error: 'Unauthorized: Only an active System Administrator can create accounts.' });
+  }
+
+  const cleanEmpId = String(employee_id || '').trim();
+  const cleanName = String(full_name || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPassword = String(password || '').trim();
+
+  if (!cleanEmpId || !cleanName || !cleanEmail || !cleanPassword || !role) {
+    return res.status(400).json({ error: 'Employee ID, full name, email, password, and role are required.' });
+  }
+  if (!cleanEmail.includes('@') || !cleanEmail.includes('.')) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+  if (cleanPassword.length < 4) {
+    return res.status(400).json({ error: 'Password must be at least 4 characters long.' });
+  }
+
   const allowedRoles = ['admin', 'manager', 'site_engineer', 'employee', 'technician'];
   if (!allowedRoles.includes(role)) {
     return res.status(400).json({ error: 'Invalid user role' });
   }
 
+  const existingEmail = await db.prepare('SELECT id FROM users WHERE LOWER(email) = ?').get(cleanEmail) as any;
+  if (existingEmail) {
+    return res.status(400).json({ error: `The email address "${cleanEmail}" is already registered.` });
+  }
+  const existingEmp = await db.prepare('SELECT id FROM users WHERE LOWER(employee_id) = ?').get(cleanEmpId.toLowerCase()) as any;
+  if (existingEmp) {
+    return res.status(400).json({ error: `Employee ID "${cleanEmpId}" is already assigned to another staff member.` });
+  }
+
   const salt = bcrypt.genSaltSync(10);
-  const password_hash = bcrypt.hashSync(password, salt);
+  const password_hash = bcrypt.hashSync(cleanPassword, salt);
 
   try {
     const result = await db.prepare(`
       INSERT INTO users (employee_id, full_name, email, password_hash, role, department, phone, status)
       VALUES (?, ?, ?, ?, ?, ?, ?, 'active')
-    `).run(employee_id, full_name, email, password_hash, role, department || 'Maintenance Operations', phone || '');
+    `).run(cleanEmpId, cleanName, cleanEmail, password_hash, role, (department || 'Maintenance Operations').trim(), (phone || '').trim());
 
-    await logAudit(null, 'admin', 'admin', 'CREATE_USER', 'users', String(result.lastInsertRowid), { employee_id, full_name, role }, req);
+    await logAudit(actor.id, actor.email, actor.role, 'CREATE_USER', 'users', String(result.lastInsertRowid), { employee_id: cleanEmpId, full_name: cleanName, role }, req);
     res.status(201).json({ id: result.lastInsertRowid, message: 'User created successfully' });
   } catch (err: any) {
     res.status(400).json({ error: err.message });
@@ -394,7 +350,7 @@ apiRouter.get('/work-orders', async (req: Request, res: Response) => {
   `;
   const params: any[] = [];
 
-  if (status && status !== 'all') {
+  if (status && status !== 'all' && status !== 'unassigned') {
     query += ' AND wo.status = ?';
     params.push(status);
   }
@@ -533,11 +489,11 @@ apiRouter.post('/work-orders', async (req: Request, res: Response) => {
       throw new Error('Decommissioned equipment cannot receive new work orders.');
     }
 
-    // Generate unique Work Order Code (WO-YYYY-####)
+    // Generate unique Work Order Code (WO-YYYY-####) using max sequence so deletions never collide
     const year = new Date().getFullYear();
-    const countRow = await db.prepare("SELECT count(*) as count FROM work_orders WHERE work_order_code LIKE ?").get(`WO-${year}-%`) as any;
-    const nextSeq = String((countRow?.count || 0) + 1).padStart(4, '0');
-    const workOrderCode = `WO-${year}-${nextSeq}`;
+    const prefix = `WO-${year}-`;
+    const existingCodes = await db.prepare("SELECT work_order_code FROM work_orders WHERE work_order_code LIKE ?").all(`${prefix}%`) as any[];
+    const workOrderCode = computeNextSequence(existingCodes.map((r) => r.work_order_code), prefix);
 
     const initialStatus = assigned_technician_id ? 'assigned' : 'open';
 
@@ -675,6 +631,7 @@ apiRouter.post('/work-orders/:id/unassign', async (req: Request, res: Response) 
     const wo = await db.prepare('SELECT status, work_order_code FROM work_orders WHERE id = ?').get(id) as any;
     await db.prepare("UPDATE work_orders SET assigned_technician_id = NULL, status = 'open', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(id);
     await db.prepare('DELETE FROM technician_assignments WHERE work_order_id = ?').run(id);
+    await db.prepare('DELETE FROM work_order_collaborators WHERE work_order_id = ?').run(id);
     await db.prepare('INSERT INTO work_order_status_history (work_order_id, from_status, to_status, changed_by_id, notes) VALUES (?, ?, \'open\', ?, ?)').run(
       id,
       wo?.status || 'assigned',
@@ -691,6 +648,7 @@ apiRouter.post('/work-orders/:id/unassign', async (req: Request, res: Response) 
 apiRouter.delete('/work-orders/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
+    await db.prepare('DELETE FROM work_order_collaborators WHERE work_order_id = ?').run(id);
     await db.prepare('DELETE FROM attachments WHERE work_order_id = ?').run(id);
     await db.prepare('DELETE FROM work_order_parts WHERE work_order_id = ?').run(id);
     await db.prepare('DELETE FROM approvals WHERE work_order_id = ?').run(id);
@@ -802,8 +760,13 @@ apiRouter.post('/work-orders/:id/acknowledge', async (req: Request, res: Respons
   const ackTx = db.transaction(async () => {
     const wo = await db.prepare('SELECT * FROM work_orders WHERE id = ?').get(id) as any;
     if (!wo) throw new Error('Work order not found');
-    if (wo.assigned_technician_id !== Number(technician_id)) {
-      throw new Error('Unauthorized: You are not assigned to this work order');
+    if (Number(wo.assigned_technician_id) !== Number(technician_id)) {
+      const collab = await db.prepare(
+        'SELECT id FROM work_order_collaborators WHERE work_order_id = ? AND technician_id = ?'
+      ).get(id, technician_id);
+      if (!collab) {
+        throw new Error('Unauthorized: You are not assigned to this work order');
+      }
     }
 
     await db.prepare(`
@@ -1039,7 +1002,7 @@ apiRouter.post('/work-orders/:id/submit-report', async (req: Request, res: Respo
       `);
 
       for (const chk of checklists) {
-        insertChecklistStmt.run(
+        await insertChecklistStmt.run(
           id, chk.item_key, chk.item_label, chk.expected_condition || '',
           chk.recorded_value || '', chk.status || 'pass', chk.notes || '', technician_id
         );
@@ -1053,17 +1016,20 @@ apiRouter.post('/work-orders/:id/submit-report', async (req: Request, res: Respo
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const att of attachments) {
-        insertAttach.run(
+        await insertAttach.run(
           id, reportId, att.file_name, att.file_type, att.file_category,
           att.file_data, att.file_size, technician_id
         );
       }
     }
 
-    // 5. Calculate Costs (Labor rate standard: $50/hour)
+    // 5. Calculate Costs (Labor rate standard: $50/hour) without double-counting labor on resubmission
     const laborRate = 50.0;
-    const laborCost = Number(total_labor_hours) * laborRate;
-    const totalCost = laborCost + partsTotalCost;
+    const safeLaborHours = Math.max(0, Number(total_labor_hours) || 0);
+    const safeDowntimeHours = Math.max(0, Number(downtime_hours) || 0);
+    const laborCost = safeLaborHours * laborRate;
+    const updatedPartsCost = Number(wo.parts_cost || 0) + partsTotalCost;
+    const updatedTotalCost = laborCost + updatedPartsCost;
 
     // 6. Update Work Order: Status -> completed_pending_review
     await db.prepare(`
@@ -1072,8 +1038,8 @@ apiRouter.post('/work-orders/:id/submit-report', async (req: Request, res: Respo
           actual_completion = CURRENT_TIMESTAMP,
           labor_hours = ?,
           labor_cost = ?,
-          parts_cost = parts_cost + ?,
-          total_cost = total_cost + ?,
+          parts_cost = ?,
+          total_cost = ?,
           downtime_hours = ?,
           is_tested_successfully = ?,
           root_cause_confirmed = ?,
@@ -1081,11 +1047,11 @@ apiRouter.post('/work-orders/:id/submit-report', async (req: Request, res: Respo
           updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `).run(
-      total_labor_hours,
+      safeLaborHours,
       laborCost,
-      partsTotalCost,
-      totalCost,
-      downtime_hours || 0,
+      updatedPartsCost,
+      updatedTotalCost,
+      safeDowntimeHours,
       equipment_restored ? 1 : 0,
       root_cause || null,
       follow_up_recommendations || null,
@@ -1390,7 +1356,10 @@ apiRouter.post('/inventory/receive', async (req: Request, res: Response) => {
     const part = await db.prepare('SELECT * FROM parts_inventory WHERE id = ?').get(part_id) as any;
     if (!part) throw new Error('Part not found');
 
-    const cost = unit_cost ? Number(unit_cost) : part.unit_cost;
+    const cost = unit_cost !== undefined && unit_cost !== null && unit_cost !== '' ? Number(unit_cost) : Number(part.unit_cost || 0);
+    if (Number.isNaN(cost) || cost < 0) {
+      throw new Error('Unit cost cannot be negative');
+    }
     const totalCost = qty * cost;
 
     await db.prepare(`
@@ -1519,9 +1488,9 @@ apiRouter.post('/schedules/generate-work-orders', async (req: Request, res: Resp
       if (existing) continue; // Skip to avoid duplicate pending orders
 
       const year = new Date().getFullYear();
-      const countRow = await db.prepare("SELECT count(*) as count FROM work_orders WHERE work_order_code LIKE ?").get(`WO-${year}-%`) as any;
-      const nextSeq = String((countRow?.count || 0) + 1).padStart(4, '0');
-      const workOrderCode = `WO-${year}-${nextSeq}`;
+      const prefix = `WO-${year}-`;
+      const existingCodes = await db.prepare("SELECT work_order_code FROM work_orders WHERE work_order_code LIKE ?").all(`${prefix}%`) as any[];
+      const workOrderCode = computeNextSequence(existingCodes.map((r) => r.work_order_code), prefix);
 
       const woInsert = await db.prepare(`
         INSERT INTO work_orders (
@@ -2052,8 +2021,9 @@ apiRouter.post('/issue-reports', async (req: Request, res: Response) => {
       : [];
 
     const year = new Date().getFullYear();
-    const countRow = await db.prepare('SELECT count(*) as count FROM issue_reports').get() as any;
-    const reportCode = `ISS-${year}-${String((countRow?.count || 0) + 1).padStart(4, '0')}`;
+    const prefix = `ISS-${year}-`;
+    const existingIssueCodes = await db.prepare('SELECT report_code FROM issue_reports WHERE report_code LIKE ?').all(`${prefix}%`) as any[];
+    const reportCode = computeNextSequence(existingIssueCodes.map((r) => r.report_code), prefix);
 
     const result = await db.prepare(`
       INSERT INTO issue_reports (report_code, reporter_id, reported_user_id, work_order_id, category, severity, title, description, attachments_json, status)

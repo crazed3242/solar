@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { AdminDashboard } from './views/AdminDashboard';
@@ -140,10 +141,10 @@ const AppContent: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-300 text-xs font-mono">
+      <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#1A1917] flex items-center justify-center text-[#5C5A54] dark:text-[#B4AFA6] text-sm">
         <div className="flex items-center gap-3">
-          <div className="w-5 h-5 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
-          <span>Initializing Solar Panel Power Plant MMS...</span>
+          <div className="w-4 h-4 border-2 border-[#191815] dark:border-[#F3F1EB] border-t-transparent rounded-full animate-spin" />
+          <span>Loading Solar Panel Power Plant MMS...</span>
         </div>
       </div>
     );
@@ -154,7 +155,7 @@ const AppContent: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-amber-500 selection:text-slate-950">
+    <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#1A1917] text-[#191815] dark:text-[#F3F1EB] flex flex-col font-sans">
       {/* Header */}
       <Header
         onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
@@ -172,17 +173,20 @@ const AppContent: React.FC = () => {
         />
 
         {/* Main Workspace Area */}
-        <main className="flex-1 p-4 lg:p-6 overflow-y-auto max-w-7xl mx-auto w-full">
+        <main className="flex-1 px-5 py-6 lg:px-10 lg:py-8 overflow-y-auto max-w-[1360px] mx-auto w-full">
           {actionFeedback && (
             <div
-              className={`mb-4 p-3 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+              className={`mb-6 px-4 py-3 rounded-xl border text-sm flex items-center justify-between gap-3 ${
                 actionFeedback.type === 'success'
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                  : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                  ? 'bg-[#EEF8F2] dark:bg-[#13291D] border-[#C5E8D4] dark:border-[#1F4A33] text-[#156B3E] dark:text-[#6EE7A8]'
+                  : 'bg-[#FDF2F2] dark:bg-[#2D1616] border-[#F5C6C4] dark:border-[#522525] text-[#B42318] dark:text-[#FCA5A5]'
               }`}
             >
-              <span>{actionFeedback.message}</span>
-              <button onClick={() => setActionFeedback(null)} className="text-[11px] font-mono opacity-80 hover:opacity-100 cursor-pointer">
+              <span className="font-medium">{actionFeedback.message}</span>
+              <button
+                onClick={() => setActionFeedback(null)}
+                className="text-xs font-medium opacity-80 hover:opacity-100 underline underline-offset-2 cursor-pointer shrink-0"
+              >
                 Dismiss
               </button>
             </div>
@@ -217,6 +221,7 @@ const AppContent: React.FC = () => {
           {activeTab === 'daily_activity' && (
             <DailyActivityView
               onSelectWorkOrder={(id) => openWorkOrderDetail(id)}
+              refreshKey={refreshTrigger}
             />
           )}
 
@@ -227,6 +232,7 @@ const AppContent: React.FC = () => {
                 setCreateWOEquipmentId(id);
                 setShowCreateWO(true);
               }}
+              refreshKey={refreshTrigger}
             />
           )}
 
@@ -332,8 +338,10 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
