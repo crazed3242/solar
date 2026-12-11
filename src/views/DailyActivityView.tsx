@@ -435,19 +435,42 @@ export const DailyActivityView: React.FC<DailyActivityViewProps> = ({ onSelectWo
                     <span className="text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] flex items-center gap-1.5 mb-2">
                       <Package className="w-3.5 h-3.5" /> Parts & materials consumed
                     </span>
-                    {act.parts && act.parts.length > 0 ? (
-                      <div className="space-y-1.5">
-                        {act.parts.map((p, pIdx) => (
-                          <div key={pIdx} className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824]">
-                            <span className="text-[#191815] dark:text-[#F3F1EB]">{p.part_code} · {p.part_name}</span>
-                            <span className="font-mono tabular-nums text-[#156B3E] dark:text-[#6EE7A8] font-medium">
-                              {p.quantity_used} {p.unit}
-                              {isAdmin && ` (${formatCurrency(p.total_cost)})`}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
+                    {act.parts && act.parts.length > 0 ? (() => {
+                      const combinedMap = new Map<string, { part_code: string; part_name: string; unit: string; quantity_used: number; total_cost: number }>();
+                      for (const p of act.parts) {
+                        const qty = Number(p.quantity_used) || 0;
+                        const cost = Number(p.total_cost) || 0;
+                        if (qty <= 0) continue;
+                        const key = p.part_code || p.part_name;
+                        const existing = combinedMap.get(key);
+                        if (existing) {
+                          existing.quantity_used += qty;
+                          existing.total_cost += cost;
+                        } else {
+                          combinedMap.set(key, {
+                            part_code: p.part_code,
+                            part_name: p.part_name,
+                            unit: p.unit,
+                            quantity_used: qty,
+                            total_cost: cost,
+                          });
+                        }
+                      }
+                      const combinedParts = Array.from(combinedMap.values());
+                      return (
+                        <div className="space-y-1.5">
+                          {combinedParts.map((p) => (
+                            <div key={p.part_code || p.part_name} className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#EFECE6] dark:border-[#2A2824]">
+                              <span className="text-[#191815] dark:text-[#F3F1EB]">{p.part_code} · {p.part_name}</span>
+                              <span className="font-mono tabular-nums text-[#156B3E] dark:text-[#6EE7A8] font-medium">
+                                {p.quantity_used} {p.unit}
+                                {isAdmin && ` (${formatCurrency(p.total_cost)})`}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })() : (
                       <span className="text-[#85827A] dark:text-[#8C877E]">No spare parts consumed for this task.</span>
                     )}
                   </div>

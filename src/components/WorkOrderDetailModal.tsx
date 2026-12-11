@@ -506,56 +506,104 @@ export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
             </div>
           )}
 
-          {/* Parts Consumed */}
-          {workOrder.partsUsed && workOrder.partsUsed.length > 0 && (
-            <div className="space-y-2.5">
-              <h4 className="font-serif text-sm font-semibold text-[#191815] dark:text-[#F3F1EB] flex items-center gap-2">
-                <Wrench className="w-4 h-4 text-[#5C5A54] dark:text-[#B4AFA6]" /> Spare Parts Issued &amp; Consumed
-              </h4>
-              <div className="overflow-x-auto rounded-xl border border-[#E6E4DD] dark:border-[#302E2A]">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#FAF9F6] dark:bg-[#1D1C19] text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] border-b border-[#EFECE6] dark:border-[#2A2824]">
-                    <tr>
-                      <th className="px-3 py-2.5">Part Code</th>
-                      <th className="px-3 py-2.5">Part Name</th>
-                      <th className="px-3 py-2.5 text-right">Quantity</th>
-                      {isAdmin && <th className="px-3 py-2.5 text-right">Unit Cost</th>}
-                      {isAdmin && <th className="px-3 py-2.5 text-right">Total Cost</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2A2824] bg-white dark:bg-[#22211E]">
-                    {workOrder.partsUsed.map((p, idx) => (
-                      <tr key={idx} className="hover:bg-[#FAF9F6] dark:hover:bg-[#282623]">
-                        <td className="px-3 py-2.5 font-mono text-[#191815] dark:text-[#F3F1EB] font-medium">{p.part_code}</td>
-                        <td className="px-3 py-2.5 text-[#5C5A54] dark:text-[#B4AFA6]">{p.part_name}</td>
-                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#191815] dark:text-[#F3F1EB]">
-                          {p.quantity_used} {p.unit}
-                        </td>
-                        {isAdmin && (
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#5C5A54] dark:text-[#B4AFA6]">
-                            {formatCurrency(p.unit_cost)}
-                          </td>
-                        )}
-                        {isAdmin && (
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#156B3E] dark:text-[#6EE7A8] font-semibold">
-                            {formatCurrency(p.total_cost)}
-                          </td>
-                        )}
+          {/* Parts Consumed (combined across initial submission and any revisions) */}
+          {workOrder.partsUsed && workOrder.partsUsed.length > 0 && (() => {
+            const combinedPartsMap = new Map<
+              string,
+              {
+                part_code: string;
+                part_name: string;
+                unit: string;
+                quantity_used: number;
+                unit_cost: number;
+                total_cost: number;
+                entriesCount: number;
+              }
+            >();
+            for (const p of workOrder.partsUsed) {
+              const qty = Number(p.quantity_used) || 0;
+              const cost = Number(p.total_cost) || 0;
+              if (qty <= 0) continue;
+              const key = p.part_code || String(p.part_id);
+              const existing = combinedPartsMap.get(key);
+              if (existing) {
+                existing.quantity_used += qty;
+                existing.total_cost += cost;
+                existing.entriesCount += 1;
+              } else {
+                combinedPartsMap.set(key, {
+                  part_code: p.part_code,
+                  part_name: p.part_name,
+                  unit: p.unit,
+                  quantity_used: qty,
+                  unit_cost: Number(p.unit_cost) || 0,
+                  total_cost: cost,
+                  entriesCount: 1,
+                });
+              }
+            }
+            const combinedParts = Array.from(combinedPartsMap.values());
+            if (combinedParts.length === 0) return null;
+            const combinedTotalCost = combinedParts.reduce((s, p) => s + p.total_cost, 0);
+            const hasCombinedDuplicates = combinedParts.some((p) => p.entriesCount > 1);
+
+            return (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h4 className="font-serif text-sm font-semibold text-[#191815] dark:text-[#F3F1EB] flex items-center gap-2">
+                    <Wrench className="w-4 h-4 text-[#5C5A54] dark:text-[#B4AFA6]" /> Spare Parts Issued &amp; Consumed
+                  </h4>
+                  {hasCombinedDuplicates && (
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#FEF7EC] dark:bg-[#2B1F11] text-[#9A4E0B] dark:text-[#F6B966] border border-[#F4D9B0] dark:border-[#4D3418]">
+                      Combined across revisions
+                    </span>
+                  )}
+                </div>
+                <div className="overflow-x-auto rounded-xl border border-[#E6E4DD] dark:border-[#302E2A]">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#FAF9F6] dark:bg-[#1D1C19] text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] border-b border-[#EFECE6] dark:border-[#2A2824]">
+                      <tr>
+                        <th className="px-3 py-2.5">Part Code</th>
+                        <th className="px-3 py-2.5">Part Name</th>
+                        <th className="px-3 py-2.5 text-right">Quantity</th>
+                        {(isAdmin || isManager) && <th className="px-3 py-2.5 text-right">Unit Cost</th>}
+                        {(isAdmin || isManager) && <th className="px-3 py-2.5 text-right">Total Cost</th>}
                       </tr>
-                    ))}
-                    {isAdmin && (
-                      <tr className="bg-[#FAF9F6] dark:bg-[#1D1C19] font-semibold">
-                        <td colSpan={4} className="px-3 py-2.5 text-right text-[#5C5A54] dark:text-[#B4AFA6]">Total Parts Cost</td>
-                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#156B3E] dark:text-[#6EE7A8]">
-                          {formatCurrency(workOrder.parts_cost)}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-[#EFECE6] dark:divide-[#2A2824] bg-white dark:bg-[#22211E]">
+                      {combinedParts.map((p) => (
+                        <tr key={p.part_code} className="hover:bg-[#FAF9F6] dark:hover:bg-[#282623]">
+                          <td className="px-3 py-2.5 font-mono text-[#191815] dark:text-[#F3F1EB] font-medium">{p.part_code}</td>
+                          <td className="px-3 py-2.5 text-[#5C5A54] dark:text-[#B4AFA6]">{p.part_name}</td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#191815] dark:text-[#F3F1EB]">
+                            {p.quantity_used} {p.unit}
+                          </td>
+                          {(isAdmin || isManager) && (
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#5C5A54] dark:text-[#B4AFA6]">
+                              {formatCurrency(p.unit_cost)}
+                            </td>
+                          )}
+                          {(isAdmin || isManager) && (
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#156B3E] dark:text-[#6EE7A8] font-semibold">
+                              {formatCurrency(p.total_cost)}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                      {(isAdmin || isManager) && (
+                        <tr className="bg-[#FAF9F6] dark:bg-[#1D1C19] font-semibold">
+                          <td colSpan={4} className="px-3 py-2.5 text-right text-[#5C5A54] dark:text-[#B4AFA6]">Total Parts Cost</td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#156B3E] dark:text-[#6EE7A8]">
+                            {formatCurrency(combinedTotalCost || workOrder.parts_cost)}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Timestamped Status History */}
           {workOrder.statusHistory && workOrder.statusHistory.length > 0 && (

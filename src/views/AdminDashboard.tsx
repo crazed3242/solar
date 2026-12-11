@@ -15,6 +15,7 @@ import {
   Flag,
   MapPin,
   ArrowRight,
+  Receipt,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { WorkOrder, AuditLogItem, IssueReport, isAdminRole, isManagerRole, isSiteEngineerRole, getRoleLabel } from '../types';
@@ -212,6 +213,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {isManager && (
             <>
+              <button
+                onClick={() => onNavigate('spare_parts_consumed')}
+                className="px-3.5 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Receipt className="w-3.5 h-3.5 text-[#B45309] dark:text-[#F5B041]" /> Spare Parts Consumed
+              </button>
               <button
                 onClick={() => onNavigate('issue_reports')}
                 className="px-3.5 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"

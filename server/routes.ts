@@ -336,6 +336,11 @@ apiRouter.post('/equipment', async (req: Request, res: Response) => {
 apiRouter.delete('/equipment/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
   try {
+    const linked = await db.prepare('SELECT id FROM work_orders WHERE equipment_id = ? LIMIT 1').get(id);
+    if (linked) {
+      return res.status(400).json({ error: 'Cannot delete equipment with linked work orders. Delete the linked work orders first.' });
+    }
+    await db.prepare('UPDATE notifications SET equipment_id = NULL WHERE equipment_id = ?').run(id);
     await db.prepare('DELETE FROM maintenance_schedules WHERE equipment_id = ?').run(id);
     await db.prepare('DELETE FROM equipment WHERE id = ?').run(id);
     await logAudit(null, 'admin', 'admin', 'DELETE_EQUIPMENT', 'equipment', id, { equipmentId: id }, req);
@@ -672,8 +677,10 @@ apiRouter.post('/work-orders/:id/unassign', async (req: Request, res: Response) 
 
 apiRouter.delete('/work-orders/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
-  try {
+  const deleteTx = db.transaction(async () => {
     await db.prepare('DELETE FROM work_order_collaborators WHERE work_order_id = ?').run(id);
+    await db.prepare('UPDATE issue_reports SET work_order_id = NULL WHERE work_order_id = ?').run(id);
+    await db.prepare('DELETE FROM inventory_transactions WHERE work_order_id = ?').run(id);
     await db.prepare('DELETE FROM attachments WHERE work_order_id = ?').run(id);
     await db.prepare('DELETE FROM work_order_parts WHERE work_order_id = ?').run(id);
     await db.prepare('DELETE FROM approvals WHERE work_order_id = ?').run(id);
@@ -684,6 +691,9 @@ apiRouter.delete('/work-orders/:id', async (req: Request, res: Response) => {
     await db.prepare('DELETE FROM notifications WHERE work_order_id = ?').run(id);
     await db.prepare('DELETE FROM work_orders WHERE id = ?').run(id);
     await logAudit(null, 'admin', 'admin', 'DELETE_WORK_ORDER', 'work_orders', id, { workOrderId: id }, req);
+  });
+  try {
+    await deleteTx();
     res.json({ success: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1064,7 +1074,13 @@ apiRouter.post('/work-orders/:id/submit-report', async (req: Request, res: Respo
     const safeLaborHours = Math.max(0, Number(total_labor_hours) || 0);
     const safeDowntimeHours = Math.max(0, Number(downtime_hours) || 0);
     const laborCost = safeLaborHours * laborRate;
-    const updatedPartsCost = Number(wo.parts_cost || 0) + partsTotalCost;
+    const woPartsSumRow = await db
+      .prepare('SELECT COALESCE(SUM(total_cost), 0) as sum_cost FROM work_order_parts WHERE work_order_id = ?')
+      .get(id) as any;
+    const updatedPartsCost =
+      woPartsSumRow && Number.isFinite(Number(woPartsSumRow.sum_cost))
+        ? Number(woPartsSumRow.sum_cost)
+        : Number(wo.parts_cost || 0) + partsTotalCost;
     const updatedTotalCost = laborCost + updatedPartsCost;
 
     // 6. Update Work Order: Type (classified by utilities) & Status -> completed_pending_review
@@ -1501,7 +1517,7 @@ apiRouter.get('/inventory/transactions', async (_req: Request, res: Response) =>
     JOIN users u ON it.performed_by_id = u.id
     LEFT JOIN work_orders wo ON it.work_order_id = wo.id
     ORDER BY it.created_at DESC
-    LIMIT 100
+    LIMIT 1000
   `).all();
   res.json(transactions);
 });
@@ -1736,7 +1752,8 @@ apiRouter.get('/reports/data', async (req: Request, res: Response) => {
   const partsConsumption = await db.prepare(`
     SELECT p.part_code, p.name, p.category, p.unit, p.quantity_on_hand, p.min_threshold, p.unit_cost,
            COALESCE(SUM(wop.quantity_used), 0) as total_units_consumed,
-           COALESCE(SUM(wop.total_cost), 0) as total_spend
+           COALESCE(SUM(wop.total_cost), 0) as total_spend,
+           MAX(wop.issued_at) as last_consumed_at
     FROM parts_inventory p
     LEFT JOIN work_order_parts wop ON wop.part_id = p.id
     GROUP BY p.id

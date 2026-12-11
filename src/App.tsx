@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { Header } from './components/Header';
@@ -13,6 +13,7 @@ import { WorkOrdersView } from './views/WorkOrdersView';
 import { DailyActivityView } from './views/DailyActivityView';
 import { EquipmentView } from './views/EquipmentView';
 import { InventoryView } from './views/InventoryView';
+import { ManagerSparePartsView } from './views/ManagerSparePartsView';
 import { ReportsView } from './views/ReportsView';
 import { UsersView } from './views/UsersView';
 import { AuditTrailView } from './views/AuditTrailView';
@@ -70,7 +71,7 @@ const AppContent: React.FC = () => {
         const allowedEngineerTabs = ['dashboard', 'work_orders', 'daily_activity', 'equipment', 'issue_reports'];
         setActiveTab((prev) => (allowedEngineerTabs.includes(prev) ? prev : 'dashboard'));
       } else if (currentUser.role === 'manager') {
-        const allowedManagerTabs = ['dashboard', 'work_orders', 'daily_activity', 'equipment', 'inventory', 'issue_reports'];
+        const allowedManagerTabs = ['dashboard', 'work_orders', 'daily_activity', 'equipment', 'inventory', 'spare_parts_consumed', 'issue_reports'];
         setActiveTab((prev) => (allowedManagerTabs.includes(prev) ? prev : 'dashboard'));
       } else {
         const allowedEmployeeTabs = ['tech_dashboard', 'tech_work_orders', 'daily_activity', 'equipment', 'issue_reports'];
@@ -113,12 +114,23 @@ const AppContent: React.FC = () => {
     return a.audience === currentUser?.role;
   });
 
+  // Track latest work-order modal open request so closing the modal cancels any in-flight fetch
+  const modalRequestIdRef = useRef<number>(0);
+
+  const closeWorkOrderDetailModal = () => {
+    modalRequestIdRef.current += 1;
+    setSelectedWorkOrder(null);
+  };
+
   // Load single work order details for modal
   const openWorkOrderDetail = async (woId: number) => {
+    const requestId = ++modalRequestIdRef.current;
     try {
       const wo = await api.getWorkOrder(woId);
+      if (modalRequestIdRef.current !== requestId) return;
       setSelectedWorkOrder(wo);
     } catch (err: any) {
+      if (modalRequestIdRef.current !== requestId) return;
       const isNotFound =
         err?.code === 'NOT_FOUND' ||
         err?.code === 'PGRST116' ||
@@ -200,7 +212,7 @@ const AppContent: React.FC = () => {
   };
 
   const handleModalAction = (action: string, wo: WorkOrder) => {
-    setSelectedWorkOrder(null);
+    closeWorkOrderDetailModal();
     setActionFeedback(null);
     if (action === 'submit_report') {
       setReportingWO(wo);
@@ -240,7 +252,10 @@ const AppContent: React.FC = () => {
       if (currentUser) {
         api.closeWorkOrder(wo.id, currentUser.id, 'Work order verified and completed').then(() => {
           setRefreshTrigger((n) => n + 1);
-          openWorkOrderDetail(wo.id);
+          setActionFeedback({
+            type: 'success',
+            message: `Work order ${wo.work_order_code} has been verified and closed.`,
+          });
         }).catch((err: any) => setActionFeedback({ type: 'error', message: err.message || 'Failed to close work order' }));
       }
     } else if (action === 'unassign') {
@@ -421,6 +436,14 @@ const AppContent: React.FC = () => {
 
           {activeTab === 'inventory' && isManager && <InventoryView />}
 
+          {activeTab === 'spare_parts_consumed' && isManager && (
+            <ManagerSparePartsView
+              onNavigate={(tab) => setActiveTab(tab)}
+              onSelectWorkOrder={(id) => openWorkOrderDetail(id)}
+              refreshKey={refreshTrigger}
+            />
+          )}
+
           {activeTab === 'issue_reports' && !isAdmin && (
             <IssueReportsView onSelectWorkOrder={(id) => openWorkOrderDetail(id)} />
           )}
@@ -453,7 +476,7 @@ const AppContent: React.FC = () => {
       {selectedWorkOrder && (
         <WorkOrderDetailModal
           workOrder={selectedWorkOrder}
-          onClose={() => setSelectedWorkOrder(null)}
+          onClose={closeWorkOrderDetailModal}
           onAction={handleModalAction}
           onRefreshWorkOrder={(woId) => {
             setRefreshTrigger((n) => n + 1);

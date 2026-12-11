@@ -13,6 +13,7 @@ import {
   Activity,
   FileCheck2,
   Settings,
+  Receipt,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -67,6 +68,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'work_orders', label: 'Live Work Monitor', icon: ClipboardList },
     { id: 'daily_activity', label: 'Daily Activity Monitor', icon: CalendarDays },
     { id: 'inventory', label: 'Spare Parts & Inventory', icon: Package },
+    { id: 'spare_parts_consumed', label: 'Spare Parts Consumed', icon: Receipt },
     { id: 'equipment', label: 'Equipment & History', icon: Cpu },
     { id: 'issue_reports', label: 'Coordination Issues', icon: ShieldAlert },
   ];

@@ -78,19 +78,75 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
   }>>([]);
 
   const [isRevisionPrefilled, setIsRevisionPrefilled] = useState(false);
+  const [previouslyConsumedParts, setPreviouslyConsumedParts] = useState<
+    Array<{
+      part_id: number;
+      part_code: string;
+      part_name: string;
+      unit: string;
+      quantity_used: number;
+      unit_cost: number;
+      total_cost: number;
+    }>
+  >([]);
 
-  // Load Inventory and pre-populate existing report fields if revising a previously submitted report
+  // Load Inventory and pre-populate existing report fields & previously consumed parts if revising
   useEffect(() => {
     let cancelled = false;
     async function loadData() {
       try {
-        const shouldFetchReport = workOrder.status === 'revision_required' && !workOrder.report;
+        const shouldFetchDetail =
+          workOrder.status === 'revision_required' &&
+          (!workOrder.report || !Array.isArray(workOrder.partsUsed));
         const [invRes, detailedWo] = await Promise.all([
           api.getInventory(),
-          shouldFetchReport ? api.getWorkOrder(workOrder.id).catch(() => null) : Promise.resolve(null),
+          shouldFetchDetail ? api.getWorkOrder(workOrder.id).catch(() => null) : Promise.resolve(null),
         ]);
         if (cancelled) return;
         setInventoryList(invRes.parts);
+
+        const rawPrevParts =
+          (Array.isArray(workOrder.partsUsed) && workOrder.partsUsed.length > 0
+            ? workOrder.partsUsed
+            : detailedWo?.partsUsed) || [];
+        if (rawPrevParts.length > 0) {
+          const combinedMap = new Map<
+            string,
+            {
+              part_id: number;
+              part_code: string;
+              part_name: string;
+              unit: string;
+              quantity_used: number;
+              unit_cost: number;
+              total_cost: number;
+            }
+          >();
+          for (const p of rawPrevParts) {
+            const key = p.part_code || String(p.part_id);
+            const qty = Number(p.quantity_used) || 0;
+            const cost = Number(p.total_cost) || 0;
+            if (qty <= 0) continue;
+            const existing = combinedMap.get(key);
+            if (existing) {
+              existing.quantity_used += qty;
+              existing.total_cost += cost;
+            } else {
+              combinedMap.set(key, {
+                part_id: p.part_id,
+                part_code: p.part_code,
+                part_name: p.part_name,
+                unit: p.unit,
+                quantity_used: qty,
+                unit_cost: Number(p.unit_cost) || 0,
+                total_cost: cost,
+              });
+            }
+          }
+          setPreviouslyConsumedParts(Array.from(combinedMap.values()));
+        } else {
+          setPreviouslyConsumedParts([]);
+        }
 
         const existingReport = workOrder.report || detailedWo?.report;
         if (existingReport) {
@@ -570,11 +626,40 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
               </button>
             </div>
 
+            {previouslyConsumedParts.length > 0 && (
+              <div className="p-3.5 rounded-xl bg-[#FEF7EC] dark:bg-[#2B1F11] border border-[#F4D9B0] dark:border-[#4D3418] space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-semibold text-[#9A4E0B] dark:text-[#F6B966]">
+                    Already Consumed on This Work Order ({previouslyConsumedParts.reduce((s, p) => s + p.quantity_used, 0)} unit
+                    {previouslyConsumedParts.reduce((s, p) => s + p.quantity_used, 0) === 1 ? '' : 's'})
+                  </span>
+                  <span className="text-[11px] text-[#9A4E0B]/90 dark:text-[#F6B966]/90">
+                    Any additional parts added below will be combined automatically
+                  </span>
+                </div>
+                <div className="divide-y divide-[#F4D9B0]/60 dark:divide-[#4D3418]/70 text-xs">
+                  {previouslyConsumedParts.map((part) => (
+                    <div key={part.part_code || part.part_id} className="py-1.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-mono font-medium text-[#191815] dark:text-[#F3F1EB]">{part.part_code}</span>
+                        <span className="text-[#5C5A54] dark:text-[#B4AFA6]"> — {part.part_name}</span>
+                      </div>
+                      <span className="font-mono font-semibold text-[#191815] dark:text-[#F3F1EB] shrink-0 tabular-nums">
+                        {part.quantity_used} {part.unit}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {selectedParts.length === 0 ? (
               <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-dashed border-[#DFDDD5] dark:border-[#3A3731] text-center text-[#85827A] dark:text-[#8C877E] text-xs">
                 {inventoryList.length > 0 && inStockParts.length === 0
                   ? 'All spare parts in inventory are currently out of stock and cannot be selected.'
-                  : 'No spare parts used for this maintenance task. Click "Add Part" if parts were replaced.'}
+                  : previouslyConsumedParts.length > 0
+                    ? 'No additional spare parts added for this revision. Click "Add Part" only if extra parts were used.'
+                    : 'No spare parts used for this maintenance task. Click "Add Part" if parts were replaced.'}
               </div>
             ) : (
               <div className="space-y-2.5">

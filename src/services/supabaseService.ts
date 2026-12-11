@@ -588,6 +588,16 @@ export const supabaseService = {
   },
 
   deleteEquipment: async (equipmentId: number): Promise<void> => {
+    const { data: linkedWos } = await supabase
+      .from('work_orders')
+      .select('id')
+      .eq('equipment_id', equipmentId)
+      .limit(1);
+    if (linkedWos && linkedWos.length > 0) {
+      throw new Error('Cannot delete equipment with linked work orders. Delete the linked work orders first.');
+    }
+
+    await supabase.from('notifications').update({ equipment_id: null }).eq('equipment_id', equipmentId);
     await supabase.from('maintenance_schedules').delete().eq('equipment_id', equipmentId);
     const { error } = await supabase.from('equipment').delete().eq('id', equipmentId);
     if (error) {
@@ -991,6 +1001,10 @@ export const supabaseService = {
     try {
       await supabase.from('work_order_collaborators').delete().eq('work_order_id', id);
     } catch {}
+    try {
+      await supabase.from('issue_reports').update({ work_order_id: null }).eq('work_order_id', id);
+    } catch {}
+    await supabase.from('inventory_transactions').delete().eq('work_order_id', id);
     await supabase.from('attachments').delete().eq('work_order_id', id);
     await supabase.from('work_order_parts').delete().eq('work_order_id', id);
     await supabase.from('approvals').delete().eq('work_order_id', id);
@@ -1385,7 +1399,18 @@ export const supabaseService = {
     } catch {}
     const laborCost = laborHours * configuredLaborRate;
     const prevPartsCost = Number(wo.parts_cost) || 0;
-    const updatedPartsCost = prevPartsCost + partsTotalCost;
+    let updatedPartsCost = prevPartsCost + partsTotalCost;
+    try {
+      const { data: allWoParts } = await supabase
+        .from('work_order_parts')
+        .select('total_cost')
+        .eq('work_order_id', id);
+      if (Array.isArray(allWoParts) && allWoParts.length > 0) {
+        updatedPartsCost = allWoParts.reduce((sum: number, row: any) => sum + (Number(row.total_cost) || 0), 0);
+      }
+    } catch {
+      // fallback to prevPartsCost + partsTotalCost
+    }
     const updatedTotalCost = laborCost + updatedPartsCost;
 
     const { error: woUpdateErr } = await supabase
@@ -1777,7 +1802,7 @@ export const supabaseService = {
       .from('inventory_transactions')
       .select('*, part:parts_inventory(name, part_code, unit), user:users(full_name), work_order:work_orders(work_order_code)')
       .order('created_at', { ascending: false })
-      .limit(100);
+      .limit(1000);
 
     if (error) throw error;
 
@@ -2156,11 +2181,11 @@ export const supabaseService = {
     const [usersRes, equipRes, woRes, schedRes, reportsRes, partsRes, woPartsRes] = await Promise.all([
       supabase.from('users').select('id, full_name, employee_id, role, status'),
       supabase.from('equipment').select('id, asset_id, name, category, operational_status'),
-      supabase.from('work_orders').select('id, type, status, priority, equipment_id, assigned_technician_id, labor_cost, parts_cost, total_cost, downtime_hours'),
+      supabase.from('work_orders').select('id, type, status, priority, problem_description, equipment_id, assigned_technician_id, labor_cost, parts_cost, total_cost, downtime_hours'),
       supabase.from('maintenance_schedules').select('id, is_active, next_due_date'),
       supabase.from('maintenance_reports').select('work_order_id, total_labor_hours'),
       supabase.from('parts_inventory').select('id, part_code, name, category, unit, quantity_on_hand, min_threshold, unit_cost'),
-      supabase.from('work_order_parts').select('part_id, quantity_used, total_cost'),
+      supabase.from('work_order_parts').select('part_id, quantity_used, total_cost, issued_at'),
     ]);
 
     const users = (usersRes.data || []) as any[];
@@ -2240,6 +2265,11 @@ export const supabaseService = {
     const partsConsumption = parts
       .map((p) => {
         const used = woParts.filter((wp) => wp.part_id === p.id);
+        const lastConsumedAt =
+          used
+            .map((wp) => wp.issued_at)
+            .filter(Boolean)
+            .sort((a: string, b: string) => new Date(b).getTime() - new Date(a).getTime())[0] || null;
         return {
           part_code: p.part_code,
           name: p.name,
@@ -2250,6 +2280,7 @@ export const supabaseService = {
           unit_cost: p.unit_cost,
           total_units_consumed: used.reduce((acc, wp) => acc + (Number(wp.quantity_used) || 0), 0),
           total_spend: used.reduce((acc, wp) => acc + (Number(wp.total_cost) || 0), 0),
+          last_consumed_at: lastConsumedAt,
         };
       })
       .sort((a, b) => b.total_units_consumed - a.total_units_consumed);
