@@ -39,6 +39,7 @@ import {
   isManagerRole,
   isSiteEngineerRole,
   isEmployeeRole,
+  getRoleLabel,
 } from './types';
 import { api } from './services/api';
 
@@ -153,9 +154,9 @@ const AppContent: React.FC = () => {
   const handleNotificationClick = (n: NotificationItem) => {
     const text = `${n.title || ''} ${n.message || ''}`.toLowerCase();
 
-    // 1. Issue Reports / Reported Content
-    if (text.includes('issue report') || /\bir-\d+/i.test(text)) {
-      setActiveTab(isAdmin ? 'security' : 'issue_reports');
+    // 1. Field Issue Reports
+    if (text.includes('issue report') || /\biss-\d+/i.test(text) || /\bir-\d+/i.test(text)) {
+      setActiveTab(isAdmin ? 'content_management' : 'issue_reports');
       return;
     }
 
@@ -260,7 +261,7 @@ const AppContent: React.FC = () => {
       }
     } else if (action === 'unassign') {
       if (currentUser) {
-        api.unassignWorkOrder(wo.id, currentUser.id, 'Assignment removed by Administrator').then(() => {
+        api.unassignWorkOrder(wo.id, currentUser.id, `Assignment removed by ${currentUser.full_name} (${getRoleLabel(currentUser.role)})`).then(() => {
           setRefreshTrigger((n) => n + 1);
           setActionFeedback({ type: 'success', message: `Removed employee assignment from ${wo.work_order_code}.` });
           openWorkOrderDetail(wo.id);
@@ -445,7 +446,11 @@ const AppContent: React.FC = () => {
           )}
 
           {activeTab === 'issue_reports' && !isAdmin && (
-            <IssueReportsView onSelectWorkOrder={(id) => openWorkOrderDetail(id)} />
+            <IssueReportsView
+              onSelectWorkOrder={(id) => openWorkOrderDetail(id)}
+              onWorkOrderCreated={() => setRefreshTrigger((n) => n + 1)}
+              refreshKey={refreshTrigger}
+            />
           )}
 
           {activeTab === 'content_management' && isAdmin && <ContentManagementView />}

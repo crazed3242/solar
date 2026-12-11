@@ -7,14 +7,11 @@ import {
   RefreshCw,
   AlertTriangle,
   CheckCircle2,
-  Trash2,
   Clock,
   Settings,
-  Eye,
 } from 'lucide-react';
 import { api } from '../services/api';
-import { useAuth } from '../context/AuthContext';
-import { AuditLogItem, IssueReport, User, SystemConfig } from '../types';
+import { AuditLogItem, User, SystemConfig } from '../types';
 import { formatPHTDateTime } from '../utils/formatters';
 
 interface SecurityViewProps {
@@ -22,30 +19,23 @@ interface SecurityViewProps {
 }
 
 export const SecurityView: React.FC<SecurityViewProps> = ({ onNavigate }) => {
-  const { currentUser } = useAuth();
-
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
-  const [issues, setIssues] = useState<IssueReport[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [config, setConfig] = useState<SystemConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-  const [severityFilter, setSeverityFilter] = useState<string>('all');
   const [confirmClearSec, setConfirmClearSec] = useState(false);
-  const [confirmDeleteIssueId, setConfirmDeleteIssueId] = useState<number | null>(null);
 
   const loadSecurityData = async () => {
     setLoading(true);
     try {
-      const [lRes, iRes, uRes, cRes] = await Promise.all([
+      const [lRes, uRes, cRes] = await Promise.all([
         api.getAuditLogs({ limit: 200 }).catch(() => []),
-        api.getIssueReports({ forRole: 'admin' }).catch(() => []),
         api.getUsers().catch(() => []),
         api.getSystemConfig().catch(() => null),
       ]);
       setLogs(lRes);
-      setIssues(iRes);
       setUsers(uRes);
       setConfig(cRes);
     } finally {
@@ -118,13 +108,6 @@ export const SecurityView: React.FC<SecurityViewProps> = ({ onNavigate }) => {
       .sort((a, b) => b.attempts - a.attempts);
   }, [failedLogins, unauthorizedEvents, users, threshold]);
 
-  const openReportedContent = useMemo(() => {
-    return issues.filter((i) => {
-      if (severityFilter !== 'all' && i.severity !== severityFilter) return false;
-      return true;
-    });
-  }, [issues, severityFilter]);
-
   const handleDeactivateUser = async (user: User) => {
     if (user.role === 'admin') {
       setFeedback({ type: 'error', message: 'System Administrator accounts cannot be locked out from here.' });
@@ -141,45 +124,6 @@ export const SecurityView: React.FC<SecurityViewProps> = ({ onNavigate }) => {
       });
     } catch (err: any) {
       setFeedback({ type: 'error', message: err.message || 'Failed to deactivate account.' });
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleResolveIssue = async (issueId: number, status: 'under_review' | 'resolved' | 'dismissed') => {
-    if (!currentUser) return;
-    setBusyKey(`iss-${issueId}`);
-    setFeedback(null);
-    try {
-      await api.updateIssueReportStatus(
-        issueId,
-        status,
-        currentUser.id,
-        status === 'resolved'
-          ? 'Reviewed and resolved via Admin Security Center.'
-          : status === 'dismissed'
-            ? 'Dismissed after security review.'
-            : 'Under security investigation.'
-      );
-      await loadSecurityData();
-      setFeedback({ type: 'success', message: `Reported content status updated to ${status.replace(/_/g, ' ')}.` });
-    } catch (err: any) {
-      setFeedback({ type: 'error', message: err.message || 'Failed to update reported content.' });
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleDeleteIssue = async (issueId: number) => {
-    setBusyKey(`del-iss-${issueId}`);
-    setFeedback(null);
-    try {
-      await api.deleteIssueReport(issueId);
-      setConfirmDeleteIssueId(null);
-      await loadSecurityData();
-      setFeedback({ type: 'success', message: 'Removed reported content record.' });
-    } catch (err: any) {
-      setFeedback({ type: 'error', message: err.message || 'Failed to delete reported content.' });
     } finally {
       setBusyKey(null);
     }
@@ -217,12 +161,10 @@ export const SecurityView: React.FC<SecurityViewProps> = ({ onNavigate }) => {
     return (
       <div className="py-16 text-center text-[#85827A] dark:text-[#8C877E] text-sm">
         <Clock className="w-5 h-5 animate-spin mx-auto mb-2 text-[#191815] dark:text-[#F3F1EB]" />
-        Scanning security logs and reported content...
+        Scanning security logs...
       </div>
     );
   }
-
-  const unresolvedIssuesCount = issues.filter((i) => i.status === 'open' || i.status === 'under_review').length;
 
   return (
     <div className="space-y-6">
@@ -233,7 +175,7 @@ export const SecurityView: React.FC<SecurityViewProps> = ({ onNavigate }) => {
             Security & Access Protection
           </h1>
           <p className="text-sm text-[#5C5A54] dark:text-[#B4AFA6] mt-1">
-            Manage reported content, monitor suspicious login patterns, and respond to unauthorized access attempts.
+            Monitor suspicious login patterns, enforce account protection, and respond to unauthorized access attempts.
           </p>
         </div>
 
@@ -256,7 +198,7 @@ export const SecurityView: React.FC<SecurityViewProps> = ({ onNavigate }) => {
       </div>
 
       {/* Security KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="p-4 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A]">
           <div className="text-xs text-[#85827A] dark:text-[#8C877E]">Failed Login Attempts</div>
           <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#191815] dark:text-[#F3F1EB]">
@@ -273,12 +215,6 @@ export const SecurityView: React.FC<SecurityViewProps> = ({ onNavigate }) => {
           <div className="text-xs text-[#85827A] dark:text-[#8C877E]">Flagged Suspicious Accounts</div>
           <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#B45309] dark:text-[#F5B041]">
             {suspiciousIdentifiers.length}
-          </div>
-        </div>
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A]">
-          <div className="text-xs text-[#85827A] dark:text-[#8C877E]">Open Reported Content</div>
-          <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#191815] dark:text-[#F3F1EB]">
-            {unresolvedIssuesCount}
           </div>
         </div>
       </div>
@@ -454,121 +390,6 @@ export const SecurityView: React.FC<SecurityViewProps> = ({ onNavigate }) => {
               )}
             </tbody>
           </table>
-        </div>
-      </section>
-
-      {/* Reported Content & Escalation Triage */}
-      <section className="rounded-2xl bg-white dark:bg-[#22211E] border border-[#E6E4DD] dark:border-[#302E2A] overflow-hidden">
-        <div className="px-5 py-4 border-b border-[#EFECE6] dark:border-[#2A2824] flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-[#191815] dark:text-[#F3F1EB]">
-              Reported Content & Safety Escalations
-            </h2>
-            <p className="text-xs text-[#85827A] dark:text-[#8C877E] mt-0.5">
-              Triage employee-reported issues, safety concerns, and misconduct alerts
-            </p>
-          </div>
-
-          <select
-            value={severityFilter}
-            onChange={(e) => setSeverityFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-lg bg-[#FAF9F6] dark:bg-[#1A1917] border border-[#DFDDD5] dark:border-[#3A3731] text-xs text-[#191815] dark:text-[#F3F1EB]"
-          >
-            <option value="all">All Severities</option>
-            <option value="critical">Critical</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-          </select>
-        </div>
-
-        <div className="divide-y divide-[#EFECE6] dark:divide-[#2A2824]">
-          {openReportedContent.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#85827A] dark:text-[#8C877E]">
-              No reported content entries match the selected filter.
-            </div>
-          ) : (
-            openReportedContent.map((issue) => (
-              <div key={issue.id} className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-[#191815] dark:text-[#F3F1EB]">
-                      {issue.report_code}
-                    </span>
-                    <span
-                      className={`text-[11px] font-medium px-2 py-0.5 rounded-md capitalize ${
-                        issue.severity === 'critical' || issue.severity === 'high'
-                          ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5]'
-                          : 'bg-[#F4F3EF] dark:bg-[#2A2825] text-[#5C5A54] dark:text-[#B4AFA6]'
-                      }`}
-                    >
-                      {issue.severity}
-                    </span>
-                    <span className="text-[11px] text-[#85827A] dark:text-[#8C877E] capitalize">
-                      {issue.category.replace(/_/g, ' ')} · {issue.status.replace(/_/g, ' ')}
-                    </span>
-                  </div>
-                  <div className="text-xs font-semibold text-[#191815] dark:text-[#F3F1EB] mt-1">
-                    {issue.title}
-                  </div>
-                  <p className="text-xs text-[#5C5A54] dark:text-[#B4AFA6] mt-0.5 line-clamp-2">
-                    {issue.description}
-                  </p>
-                  <div className="text-[11px] text-[#85827A] dark:text-[#8C877E] mt-1">
-                    Reported by {issue.reporter_name || 'Employee'}
-                    {issue.reported_user_name ? ` against ${issue.reported_user_name}` : ''} · {formatPHTDateTime(issue.created_at)}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {issue.status === 'open' && (
-                    <button
-                      onClick={() => handleResolveIssue(issue.id, 'under_review')}
-                      disabled={busyKey !== null}
-                      className="px-2.5 py-1.5 rounded-lg border border-[#DFDDD5] dark:border-[#3A3731] text-xs font-medium text-[#191815] dark:text-[#F3F1EB] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Eye className="w-3.5 h-3.5" /> Investigate
-                    </button>
-                  )}
-                  {(issue.status === 'open' || issue.status === 'under_review') && (
-                    <button
-                      onClick={() => handleResolveIssue(issue.id, 'resolved')}
-                      disabled={busyKey !== null}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#156B3E] hover:bg-[#115732] text-white text-xs font-medium cursor-pointer"
-                    >
-                      Resolve
-                    </button>
-                  )}
-                  {confirmDeleteIssueId === issue.id ? (
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        onClick={() => handleDeleteIssue(issue.id)}
-                        disabled={busyKey !== null}
-                        className="px-2 py-1 rounded-md bg-[#B42318] hover:bg-[#991B1B] text-white text-xs font-medium cursor-pointer"
-                      >
-                        Confirm
-                      </button>
-                      <button
-                        onClick={() => setConfirmDeleteIssueId(null)}
-                        className="px-2 py-1 rounded-md border border-[#DFDDD5] dark:border-[#3A3731] text-xs text-[#5C5A54] dark:text-[#B4AFA6] cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => setConfirmDeleteIssueId(issue.id)}
-                      disabled={busyKey !== null}
-                      className="p-1.5 rounded-lg text-[#85827A] hover:text-[#B42318] dark:hover:text-[#FCA5A5] hover:bg-[#FDF2F2] dark:hover:bg-[#3A1B1B] cursor-pointer"
-                      title="Delete reported content"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
         </div>
       </section>
     </div>

@@ -46,14 +46,18 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
     if (!currentUser) return;
     setLoading(true);
     try {
-      const [myOrders, unassignedOrders, allOrders] = await Promise.all([
-        api.getWorkOrders({ technicianId: currentUser.id }),
-        api.getWorkOrders({ unassigned: true }),
-        api.getWorkOrders(),
-      ]);
-      setAssignedOrders(myOrders);
-      setOpenRequests(unassignedOrders);
+      const allOrders = await api.getWorkOrders();
 
+      const myOrders = allOrders.filter(
+        (wo) =>
+          wo.assigned_technician_id === currentUser.id ||
+          (wo.collaborators || []).some((c) => c.technician_id === currentUser.id)
+      );
+      const unassignedOrders = allOrders.filter(
+        (wo) =>
+          (!wo.assigned_technician_id || wo.status === 'open') &&
+          !['approved', 'closed', 'cancelled'].includes(wo.status)
+      );
       const activeCrewCandidates = allOrders.filter(
         (wo) =>
           ['assigned', 'acknowledged', 'in_progress', 'on_hold'].includes(wo.status) &&
@@ -61,6 +65,9 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
           wo.assigned_technician_id !== currentUser.id &&
           !(wo.collaborators || []).some((c) => c.technician_id === currentUser.id)
       );
+
+      setAssignedOrders(myOrders);
+      setOpenRequests(unassignedOrders);
       setJoinableCrews(activeCrewCandidates);
     } catch (err) {
       console.error('Failed to load technician orders:', err);
@@ -203,7 +210,7 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
               className="px-3.5 py-2 rounded-lg bg-[#FDF2F2] dark:bg-[#2D1616] hover:bg-[#FCE4E4] dark:hover:bg-[#3A1B1B] text-[#B42318] dark:text-[#FCA5A5] text-xs font-medium border border-[#F5C6C4] dark:border-[#522525] transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Flag className="w-3.5 h-3.5" />
-              Report Issue / Error
+              Report Plant Issue
             </button>
           </div>
         )}

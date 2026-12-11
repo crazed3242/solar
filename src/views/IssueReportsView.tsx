@@ -14,7 +14,6 @@ import {
   X,
   ZoomIn,
   Download,
-  Eye,
 } from 'lucide-react';
 import {
   IssueReport,
@@ -29,23 +28,19 @@ import {
   isSiteEngineerRole,
   isEmployeeRole,
   getRoleLabel,
+  ISSUE_CATEGORY_OPTIONS,
+  getIssueCategoryLabel,
 } from '../types';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { formatPHTDateTime } from '../utils/formatters';
+import { CreateWorkOrderModal } from '../components/CreateWorkOrderModal';
 
 interface IssueReportsViewProps {
   onSelectWorkOrder?: (woId: number) => void;
+  onWorkOrderCreated?: () => void;
+  refreshKey?: number;
 }
-
-const CATEGORY_OPTIONS: Array<{ value: IssueCategory; label: string; hint: string }> = [
-  { value: 'conflicting_instructions', label: 'Conflicting Instructions', hint: 'Contradictory directives between Site Engineers or Managers' },
-  { value: 'assignment_error', label: 'Assignment Error', hint: 'Wrong equipment, duplicate dispatch, or mismatched skill/location' },
-  { value: 'coordination_issue', label: 'Coordination Issue', hint: 'Scheduling overlap, unclear crew handoff, or dispatch bottleneck' },
-  { value: 'safety_concern', label: 'Safety Concern', hint: 'Missing lockout/tagout clearance or unsafe field instruction' },
-  { value: 'communication_gap', label: 'Communication Gap', hint: 'Missing specifications, uncommunicated priority changes, or delayed updates' },
-  { value: 'other', label: 'Other Operational Issue', hint: 'Any other error or concern involving supervisors or dispatchers' },
-];
 
 const SEVERITY_OPTIONS: Array<{ value: IssueSeverity; label: string; badge: string }> = [
   { value: 'low', label: 'Low', badge: 'bg-[#F4F3EF] dark:bg-[#282623] text-[#57544D] dark:text-[#C7C3BA] border-[#E2E0D8] dark:border-[#36342F]' },
@@ -61,15 +56,15 @@ const STATUS_META: Record<IssueStatus, { label: string; badge: string }> = {
   dismissed: { label: 'Dismissed', badge: 'bg-[#F3F2EE] dark:bg-[#191815] text-[#716E67] dark:text-[#9E9990] border-[#E0DED6] dark:border-[#383631]' },
 };
 
-const getCategoryLabel = (category: string): string => {
-  return CATEGORY_OPTIONS.find((c) => c.value === category)?.label || category.replace(/_/g, ' ');
-};
-
 const getSeverityBadge = (severity: string): string => {
   return SEVERITY_OPTIONS.find((s) => s.value === severity)?.badge || SEVERITY_OPTIONS[1].badge;
 };
 
-export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWorkOrder }) => {
+export const IssueReportsView: React.FC<IssueReportsViewProps> = ({
+  onSelectWorkOrder,
+  onWorkOrderCreated,
+  refreshKey = 0,
+}) => {
   const { currentUser } = useAuth();
   const isAdmin = isAdminRole(currentUser?.role);
   const isManager = isManagerRole(currentUser?.role);
@@ -94,7 +89,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
   const [submitting, setSubmitting] = useState(false);
   const [previewImage, setPreviewImage] = useState<{ src: string; name: string } | null>(null);
 
-  // Admin / Manager filters & triage state
+  // Manager / Site Engineer triage & work order dispatch state
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [severityFilter, setSeverityFilter] = useState<string>('all');
@@ -104,6 +99,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
   const [resolutionNotes, setResolutionNotes] = useState('');
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [assigningIssue, setAssigningIssue] = useState<IssueReport | null>(null);
 
   const loadData = async () => {
     if (!currentUser) return;
@@ -140,7 +136,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
 
   useEffect(() => {
     loadData();
-  }, [currentUser?.id, currentUser?.role]);
+  }, [currentUser?.id, currentUser?.role, refreshKey]);
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -197,13 +193,15 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
     setFeedback(null);
 
     if (!reportedUserId) {
-      setFeedback({ type: 'error', message: 'Please select the Site Engineer or Manager involved in this issue.' });
+      setFeedback({ type: 'error', message: 'Please select the Site Engineer or Manager to submit this report to.' });
       return;
     }
     if (!title.trim() || !description.trim()) {
       setFeedback({ type: 'error', message: 'Please provide both a short summary title and detailed description.' });
       return;
     }
+
+    const selectedRecipient = targetUsers.find((u) => String(u.id) === String(reportedUserId));
 
     setSubmitting(true);
     try {
@@ -226,7 +224,9 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
       setSeverity('medium');
       setFeedback({
         type: 'success',
-        message: `Issue report ${created.report_code} submitted successfully. Administrators have been notified for review.`,
+        message: `Issue report ${created.report_code} submitted successfully to ${
+          selectedRecipient ? `${selectedRecipient.full_name} (${getRoleLabel(selectedRecipient.role)})` : 'the selected supervisor'
+        }.`,
       });
       await loadData();
     } catch (err: any) {
@@ -273,6 +273,37 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
     }
   };
 
+  const handleWorkOrderAssignedFromIssue = async (created?: { id: number; work_order_code: string }) => {
+    const issue = assigningIssue;
+    setAssigningIssue(null);
+    if (!issue || !currentUser || !created) {
+      await loadData();
+      onWorkOrderCreated?.();
+      return;
+    }
+
+    try {
+      const nextStatus: IssueStatus = issue.status === 'open' ? 'under_review' : issue.status;
+      const notePrefix = `Work Order ${created.work_order_code} created and assigned.`;
+      const combinedNotes = issue.resolution_notes
+        ? `${issue.resolution_notes}\n${notePrefix}`
+        : notePrefix;
+      await api.updateIssueReportStatus(issue.id, nextStatus, currentUser.id, combinedNotes, created.id);
+      setFeedback({
+        type: 'success',
+        message: `Assigned Work Order ${created.work_order_code} for issue ${issue.report_code}.`,
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: 'success',
+        message: `Work Order ${created.work_order_code} created, though linking status note failed: ${err?.message || ''}`.trim(),
+      });
+    } finally {
+      await loadData();
+      onWorkOrderCreated?.();
+    }
+  };
+
   const filteredReports = useMemo(() => {
     return reports.filter((r) => {
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
@@ -280,7 +311,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
       if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
-        const hay = `${r.report_code} ${r.title} ${r.description} ${r.reporter_name || ''} ${r.reported_user_name || ''} ${r.work_order_code || ''}`.toLowerCase();
+        const hay = `${r.report_code} ${r.title} ${r.description} ${getIssueCategoryLabel(r.category)} ${r.reporter_name || ''} ${r.reported_user_name || ''} ${r.work_order_code || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -304,29 +335,23 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
         <div>
           <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#191815] dark:text-[#F3F1EB] tracking-tight">
             {isEmployee
-              ? 'Report an Issue or Error'
+              ? 'Report a Plant / Field Issue'
               : isSiteEngineer
-                ? 'Site Engineer Issue Reports'
+                ? 'Field Issue Reports'
                 : isManager
-                  ? 'Site Engineer Coordination Issues'
-                  : 'Employee Issue & Error Reports'}
+                  ? 'Field Issue Reports'
+                  : 'Plant Issue Reports'}
           </h1>
           <p className="text-sm text-[#5C5A54] dark:text-[#B4AFA6] mt-1 max-w-2xl">
             {isEmployee
-              ? 'Report conflicting instructions, assignment errors, coordination issues, or safety concerns involving Site Engineers or Operations Managers directly for review.'
+              ? 'Report solar panel problems, signal or telemetry faults, inverter issues, or safety hazards to a Site Engineer or Operations Manager so a maintenance work order can be assigned.'
               : isSiteEngineer
-                ? 'Strict read-only view of field worker reports involving Site Engineers. Status triage and resolution are handled independently by Operations Managers and System Administrators.'
+                ? 'Review solar plant and signal issues reported by utilities and dispatch maintenance work orders directly.'
                 : isManager
-                  ? 'Monitor and resolve field worker reports involving Site Engineer dispatch or coordination. Reports targeting Managers are routed confidentially to System Administrators.'
-                  : 'Review, triage, and resolve issues or errors reported by field employees involving Site Engineers and Operations Managers.'}
+                  ? 'Review solar plant and signal issues reported by utilities to Operations Managers and Site Engineers, and assign maintenance work orders.'
+                  : 'Review and manage solar plant field issues reported by utilities to Site Engineers and Operations Managers.'}
           </p>
         </div>
-
-        {isSiteEngineer && (
-          <span className="px-3 py-1.5 rounded-lg bg-[#EFF5FF] dark:bg-[#142238] border border-[#C9DDFB] dark:border-[#243D63] text-[#1E4E8C] dark:text-[#93C5FD] text-xs font-medium inline-flex items-center gap-1.5 shrink-0 self-start md:self-end">
-            <Eye className="w-3.5 h-3.5" /> Read-Only Access
-          </span>
-        )}
       </div>
 
       {feedback && (
@@ -392,7 +417,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div>
               <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium mb-1">
-                Person Involved (Site Engineer / Manager) *
+                Report To (Site Engineer / Manager) *
               </label>
               <select
                 value={reportedUserId}
@@ -436,14 +461,14 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                 onChange={(e) => setCategory(e.target.value as IssueCategory)}
                 className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
               >
-                {CATEGORY_OPTIONS.map((opt) => (
+                {ISSUE_CATEGORY_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
                 ))}
               </select>
               <p className="text-[11px] text-[#85827A] dark:text-[#8C877E] mt-1">
-                {CATEGORY_OPTIONS.find((c) => c.value === category)?.hint}
+                {ISSUE_CATEGORY_OPTIONS.find((c) => c.value === category)?.hint}
               </p>
             </div>
 
@@ -472,7 +497,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
 
           <div className="text-xs">
             <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium mb-1">
-              Issue Summary / Subject *
+              Issue Summary / Affected Solar Asset *
             </label>
             <input
               type="text"
@@ -480,14 +505,14 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
               onChange={(e) => setTitle(e.target.value)}
               maxLength={140}
               required
-              placeholder="e.g., Conflicting lock-out instruction on Inverter INV-02 dispatch"
+              placeholder="e.g., Signal lost on Inverter INV-02 / String 4 solar panel output drop"
               className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
             />
           </div>
 
           <div className="text-xs">
             <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium mb-1">
-              Detailed Description of the Error or Coordination Issue *
+              Problem Details & Plant Location *
             </label>
             <textarea
               value={description}
@@ -495,7 +520,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
               rows={3}
               maxLength={2000}
               required
-              placeholder="Explain what happened, which instructions or assignments conflicted, and any operational or safety impact..."
+              placeholder="Describe the signal fault, solar panel damage, inverter alarm, exact block/string location, and any safety concerns..."
               className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6] resize-y"
             />
           </div>
@@ -583,7 +608,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search code, employee, Site Engineer, work order..."
+              placeholder="Search code, utility worker, recipient, work order..."
               className="w-full pl-9 pr-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
             />
           </div>
@@ -620,7 +645,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
               className="px-3 py-2 rounded-lg bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
             >
               <option value="all">All Categories</option>
-              {CATEGORY_OPTIONS.map((c) => (
+              {ISSUE_CATEGORY_OPTIONS.map((c) => (
                 <option key={c.value} value={c.value}>
                   {c.label}
                 </option>
@@ -666,8 +691,10 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
             {isEmployee
               ? 'You have not submitted any issue reports yet.'
               : isSiteEngineer && reports.length === 0
-                ? 'No field worker issue reports involving Site Engineers have been filed.'
-                : 'No issue reports match the selected filters.'}
+                ? 'No utility issue reports have been submitted to Site Engineers yet.'
+                : isManager && reports.length === 0
+                  ? 'No utility issue reports have been submitted yet.'
+                  : 'No issue reports match the selected filters.'}
           </div>
         ) : (
           <div className="divide-y divide-[#EFECE6] dark:divide-[#2A2824]">
@@ -691,7 +718,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                         </span>
                         <span className="text-[#85827A] dark:text-[#8C877E]">·</span>
                         <span className="text-[#5C5A54] dark:text-[#B4AFA6] font-medium">
-                          {getCategoryLabel(report.category)}
+                          {getIssueCategoryLabel(report.category)}
                         </span>
                       </div>
                       <h3 className="text-base font-semibold text-[#191815] dark:text-[#F3F1EB]">{report.title}</h3>
@@ -720,7 +747,7 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                     <span className="text-[#DFDDD5] dark:text-[#3A3731]">|</span>
 
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[#85827A] dark:text-[#8C877E]">Involves: </span>
+                      <span className="text-[#85827A] dark:text-[#8C877E]">Reported to: </span>
                       <span className="text-[#191815] dark:text-[#F3F1EB] font-medium">{report.reported_user_name || 'Supervisor'}</span>
                       <span
                         className={`px-1.5 py-0.5 rounded text-[11px] font-medium ${
@@ -793,8 +820,8 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                     </div>
                   )}
 
-                  {/* Admin / Manager Triage Actions */}
-                  {(isAdmin || isManager) && (
+                  {/* Admin / Manager / Site Engineer Triage Actions */}
+                  {(isAdmin || isManager || isSiteEngineer) && (
                     <div className="pt-3 border-t border-[#EFECE6] dark:border-[#2A2824]">
                       {isEditing ? (
                         <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#E6E4DD] dark:border-[#302E2A] space-y-3">
@@ -848,13 +875,33 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
                         </div>
                       ) : (
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenReview(report)}
-                            className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] font-medium text-xs flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <UserCheck className="w-3.5 h-3.5 text-[#5C5A54] dark:text-[#B4AFA6]" /> Update Status / Add Resolution
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {(isManager || isSiteEngineer) && !report.work_order_id && (
+                              <button
+                                type="button"
+                                onClick={() => setAssigningIssue(report)}
+                                className="px-3.5 py-1.5 rounded-lg bg-[#191815] dark:bg-[#F3F1EB] hover:bg-[#2F2D28] dark:hover:bg-[#E2DFD7] text-white dark:text-[#191815] font-medium text-xs flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Wrench className="w-3.5 h-3.5" /> Assign Work Order
+                              </button>
+                            )}
+                            {report.work_order_id && report.work_order_code && (
+                              <button
+                                type="button"
+                                onClick={() => onSelectWorkOrder && onSelectWorkOrder(report.work_order_id!)}
+                                className="px-3 py-1.5 rounded-lg bg-[#FEF7EC] dark:bg-[#2B1F11] hover:bg-[#FDECD2] dark:hover:bg-[#3A2916] border border-[#F4D9B0] dark:border-[#4D3418] text-[#9A4E0B] dark:text-[#F6B966] font-medium text-xs flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Wrench className="w-3.5 h-3.5" /> View Assigned Work Order ({report.work_order_code})
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleOpenReview(report)}
+                              className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] font-medium text-xs flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <UserCheck className="w-3.5 h-3.5 text-[#5C5A54] dark:text-[#B4AFA6]" /> Update Status / Add Resolution
+                            </button>
+                          </div>
 
                           {isAdmin &&
                             (confirmDeleteId === report.id ? (
@@ -937,6 +984,19 @@ export const IssueReportsView: React.FC<IssueReportsViewProps> = ({ onSelectWork
             </div>
           </div>
         </div>
+      )}
+      {assigningIssue && (
+        <CreateWorkOrderModal
+          initialProblemDescription={`[${assigningIssue.report_code}] ${assigningIssue.title}\n\n${assigningIssue.description}`}
+          initialPriority={assigningIssue.severity}
+          sourceIssueReport={{
+            id: assigningIssue.id,
+            report_code: assigningIssue.report_code,
+            title: assigningIssue.title,
+          }}
+          onClose={() => setAssigningIssue(null)}
+          onSuccess={handleWorkOrderAssignedFromIssue}
+        />
       )}
     </div>
   );

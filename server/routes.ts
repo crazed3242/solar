@@ -2048,7 +2048,9 @@ apiRouter.get('/issue-reports', async (req: Request, res: Response) => {
       query += ' AND ir.category = ?';
       params.push(category);
     }
-    if (forRole === 'manager' || forRole === 'site_engineer') {
+    if (forRole === 'manager') {
+      query += " AND tgt.role IN ('manager', 'site_engineer')";
+    } else if (forRole === 'site_engineer') {
       query += " AND tgt.role = 'site_engineer'";
     }
 
@@ -2144,28 +2146,41 @@ apiRouter.post('/issue-reports', async (req: Request, res: Response) => {
 apiRouter.patch('/issue-reports/:id/status', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { status, resolved_by_id, resolution_notes } = req.body;
+    const { status, resolved_by_id, resolution_notes, work_order_id } = req.body;
     if (!['open', 'under_review', 'resolved', 'dismissed'].includes(status)) {
       return res.status(400).json({ error: 'Invalid issue status' });
     }
 
     const actor = await db.prepare('SELECT id, email, role FROM users WHERE id = ?').get(resolved_by_id) as any;
-    if (!actor || !['admin', 'manager'].includes(actor.role)) {
-      return res.status(403).json({ error: 'Only Operations Managers and System Administrators can update issue report status' });
+    if (!actor || !['admin', 'manager', 'site_engineer'].includes(actor.role)) {
+      return res.status(403).json({ error: 'Only Site Engineers, Operations Managers, and System Administrators can update issue report status' });
     }
 
     const isClosed = status === 'resolved' || status === 'dismissed';
-    await db.prepare(`
-      UPDATE issue_reports
-      SET status = ?,
-          resolution_notes = ?,
-          resolved_by_id = ?,
-          resolved_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END,
-          updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(status, resolution_notes || null, isClosed ? resolved_by_id : null, isClosed ? 1 : 0, id);
+    if (work_order_id !== undefined) {
+      await db.prepare(`
+        UPDATE issue_reports
+        SET status = ?,
+            resolution_notes = ?,
+            work_order_id = ?,
+            resolved_by_id = ?,
+            resolved_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(status, resolution_notes || null, work_order_id || null, isClosed ? resolved_by_id : null, isClosed ? 1 : 0, id);
+    } else {
+      await db.prepare(`
+        UPDATE issue_reports
+        SET status = ?,
+            resolution_notes = ?,
+            resolved_by_id = ?,
+            resolved_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(status, resolution_notes || null, isClosed ? resolved_by_id : null, isClosed ? 1 : 0, id);
+    }
 
-    await logAudit(resolved_by_id || null, actor.email || 'admin', actor.role, 'UPDATE_ISSUE_REPORT', 'issue_reports', id, { status }, req);
+    await logAudit(resolved_by_id || null, actor.email || 'admin', actor.role, 'UPDATE_ISSUE_REPORT', 'issue_reports', id, { status, work_order_id }, req);
     res.json({ success: true, status });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || 'Failed to update issue report status' });

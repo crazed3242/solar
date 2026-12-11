@@ -14,14 +14,20 @@ import { getPHTDateString } from '../utils/formatters';
 
 interface CreateWorkOrderModalProps {
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (created?: { id: number; work_order_code: string }) => void;
   initialEquipmentId?: number;
+  initialProblemDescription?: string;
+  initialPriority?: WorkOrderPriority;
+  sourceIssueReport?: { id: number; report_code: string; title: string };
 }
 
 export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
   onClose,
   onSuccess,
   initialEquipmentId,
+  initialProblemDescription,
+  initialPriority,
+  sourceIssueReport,
 }) => {
   const { currentUser } = useAuth();
   const [equipmentList, setEquipmentList] = useState<Equipment[]>([]);
@@ -31,8 +37,8 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
 
   // Form
   const [equipmentId, setEquipmentId] = useState<number | ''>(initialEquipmentId || '');
-  const [priority, setPriority] = useState<WorkOrderPriority>('medium');
-  const [problemDescription, setProblemDescription] = useState('');
+  const [priority, setPriority] = useState<WorkOrderPriority>(initialPriority || 'medium');
+  const [problemDescription, setProblemDescription] = useState(initialProblemDescription || '');
   const [operationalImpact, setOperationalImpact] = useState<string>(OPERATIONAL_IMPACT_OPTIONS[1]);
   const [plantSection, setPlantSection] = useState('');
   const [location, setLocation] = useState('');
@@ -108,7 +114,7 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
     setError(null);
 
     try {
-      await api.createWorkOrder({
+      const created = await api.createWorkOrder({
         equipment_id: equipmentId,
         problem_description: problemDescription,
         operational_impact: operationalImpact,
@@ -122,7 +128,7 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
         instructions,
       });
 
-      onSuccess();
+      onSuccess(created);
     } catch (err: any) {
       setError(err.message || 'Failed to create work order');
     } finally {
@@ -153,6 +159,13 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {sourceIssueReport && (
+          <div className="mx-6 mt-4 px-3.5 py-2.5 rounded-xl bg-[#FEF7EC] dark:bg-[#2B1F11] border border-[#F4D9B0] dark:border-[#4D3418] text-[#9A4E0B] dark:text-[#F6B966] text-xs">
+            Creating maintenance assignment from field issue{' '}
+            <span className="font-mono font-semibold">{sourceIssueReport.report_code}</span>: {sourceIssueReport.title}
+          </div>
+        )}
 
         {error && (
           <div className="mx-6 mt-4 p-3 rounded-xl bg-[#FDF2F2] dark:bg-[#2D1616] border border-[#F5C6C4] dark:border-[#522525] text-[#B42318] dark:text-[#FCA5A5] text-xs">

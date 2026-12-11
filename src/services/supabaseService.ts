@@ -20,6 +20,7 @@ import {
   SystemAnnouncement,
   AnnouncementPriority,
   AnnouncementAudience,
+  getIssueCategoryLabel,
 } from '../types';
 import { getPHTDateString } from '../utils/formatters';
 
@@ -2680,8 +2681,10 @@ export const supabaseService = {
       };
     });
 
-    // Managers & Site Engineers only view issues involving Site Engineers (reports targeting Managers remain confidential to Admins)
-    if (filters?.forRole === 'manager' || filters?.forRole === 'site_engineer') {
+    // Managers view reports sent to Managers & Site Engineers; Site Engineers view reports sent to Site Engineers
+    if (filters?.forRole === 'manager') {
+      mapped = mapped.filter((r) => r.reported_user_role === 'manager' || r.reported_user_role === 'site_engineer');
+    } else if (filters?.forRole === 'site_engineer') {
       mapped = mapped.filter((r) => r.reported_user_role === 'site_engineer');
     }
 
@@ -2814,7 +2817,7 @@ export const supabaseService = {
       throw error;
     }
 
-    // Notify Admins (and Managers if reporting a Site Engineer for operational oversight)
+    // Notify the selected recipient (Site Engineer or Manager), plus Managers (if sent to a Site Engineer) and Admins
     try {
       const targetNotifyRoles = targetUser.role === 'site_engineer' ? ['admin', 'manager'] : ['admin'];
       const { data: reviewers } = await supabase
@@ -2822,12 +2825,19 @@ export const supabaseService = {
         .select('id')
         .in('role', targetNotifyRoles)
         .eq('status', 'active');
-      if (reviewers && reviewers.length > 0) {
+
+      const notifyUserIds = new Set<number>();
+      notifyUserIds.add(targetUser.id);
+      (reviewers || []).forEach((u: any) => {
+        if (u?.id) notifyUserIds.add(u.id);
+      });
+
+      if (notifyUserIds.size > 0) {
         await supabase.from('notifications').insert(
-          reviewers.map((u: any) => ({
-            user_id: u.id,
+          Array.from(notifyUserIds).map((uid) => ({
+            user_id: uid,
             title: `Issue Report ${reportCode} (${data.severity.toUpperCase()})`,
-            message: `${reporter?.full_name || 'An employee'} reported a ${data.category.replace(/_/g, ' ')} involving ${targetUser.full_name}: "${cleanTitle}"`,
+            message: `${reporter?.full_name || 'A utility worker'} reported a ${getIssueCategoryLabel(data.category)} to ${targetUser.full_name}: "${cleanTitle}"`,
             type: data.severity === 'critical' ? 'critical' : 'review',
             work_order_id: data.work_order_id || null,
           }))
@@ -2872,7 +2882,8 @@ export const supabaseService = {
     id: number,
     status: IssueStatus,
     resolvedById: number,
-    resolutionNotes?: string
+    resolutionNotes?: string,
+    workOrderId?: number | null
   ): Promise<IssueReport> => {
     const allowedStatuses: IssueStatus[] = ['open', 'under_review', 'resolved', 'dismissed'];
     if (!allowedStatuses.includes(status)) {
@@ -2884,20 +2895,25 @@ export const supabaseService = {
       .select('id, full_name, email, role')
       .eq('id', resolvedById)
       .maybeSingle();
-    if (!actor || !['admin', 'manager'].includes(actor.role)) {
-      throw new Error('Only Operations Managers and System Administrators can update issue report status.');
+    if (!actor || !['admin', 'manager', 'site_engineer'].includes(actor.role)) {
+      throw new Error('Only Site Engineers, Operations Managers, and System Administrators can update issue report status.');
     }
 
     const isClosedState = status === 'resolved' || status === 'dismissed';
+    const updatePayload: Record<string, any> = {
+      status,
+      resolution_notes: resolutionNotes !== undefined ? resolutionNotes.trim() : undefined,
+      resolved_by_id: isClosedState ? resolvedById : null,
+      resolved_at: isClosedState ? new Date().toISOString() : null,
+      updated_at: new Date().toISOString(),
+    };
+    if (workOrderId !== undefined) {
+      updatePayload.work_order_id = workOrderId;
+    }
+
     const { data: updated, error } = await supabase
       .from('issue_reports')
-      .update({
-        status,
-        resolution_notes: resolutionNotes !== undefined ? resolutionNotes.trim() : undefined,
-        resolved_by_id: isClosedState ? resolvedById : null,
-        resolved_at: isClosedState ? new Date().toISOString() : null,
-        updated_at: new Date().toISOString(),
-      })
+      .update(updatePayload)
       .eq('id', id)
       .select('*')
       .single();

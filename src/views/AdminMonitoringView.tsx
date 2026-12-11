@@ -442,7 +442,7 @@ export const AdminMonitoringView: React.FC<AdminMonitoringViewProps> = ({
               {[
                 { id: 'users', label: 'User Management', desc: 'Create, approve, deactivate, or delete accounts', icon: Users },
                 { id: 'content_management', label: 'Content Management', desc: 'Review, edit, approve, or remove submissions', icon: FileCheck2 },
-                { id: 'security', label: 'Security Center', desc: 'Reported content, suspicious logins & access control', icon: Lock },
+                { id: 'security', label: 'Security Center', desc: 'Suspicious logins, unauthorized access & account protection', icon: Lock },
                 { id: 'reports', label: 'System Reports', desc: 'Generate exports and inspect facility records', icon: FileBarChart },
                 { id: 'system_management', label: 'System Management', desc: 'Settings, categories, announcements & resets', icon: Settings },
                 { id: 'audit', label: 'Activity Logs', desc: 'Full history of user and admin transactions', icon: History },

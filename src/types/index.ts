@@ -182,6 +182,20 @@ export type IssueCategory =
   | 'communication_gap'
   | 'other';
 
+export const ISSUE_CATEGORY_OPTIONS: Array<{ value: IssueCategory; label: string; hint: string }> = [
+  { value: 'conflicting_instructions', label: 'Signal / Telemetry Fault', hint: 'Inverter signal drop, SCADA telemetry loss, or communication alarm' },
+  { value: 'assignment_error', label: 'Solar Panel / Array Problem', hint: 'Damaged PV module, hotspot, cracked glass, or string output drop' },
+  { value: 'coordination_issue', label: 'Inverter / Electrical Fault', hint: 'Inverter trip, combiner box fault, breaker trip, or wiring issue' },
+  { value: 'safety_concern', label: 'Safety Hazard', hint: 'Arc flash risk, exposed live wiring, grounding fault, or site hazard' },
+  { value: 'communication_gap', label: 'Sensor / Monitoring Issue', hint: 'Weather station, pyranometer, tracker sensor, or meter offline' },
+  { value: 'other', label: 'Other Plant / Field Issue', hint: 'Any other solar plant equipment or field problem needing an assignment' },
+];
+
+export const getIssueCategoryLabel = (category?: string | null): string => {
+  if (!category) return 'Plant Issue';
+  return ISSUE_CATEGORY_OPTIONS.find((c) => c.value === category)?.label || category.replace(/_/g, ' ');
+};
+
 export type IssueSeverity = 'low' | 'medium' | 'high' | 'critical';
 export type IssueStatus = 'open' | 'under_review' | 'resolved' | 'dismissed';
 

@@ -22,19 +22,12 @@ import {
   IssueCategory,
   IssueSeverity,
   IssueStatus,
+  ISSUE_CATEGORY_OPTIONS,
+  getIssueCategoryLabel,
 } from '../types';
 import { formatPHTDateTime } from '../utils/formatters';
 
 type ContentTab = 'all' | 'maintenance_reports' | 'issue_reports';
-
-const ISSUE_CATEGORIES: Array<{ value: IssueCategory; label: string }> = [
-  { value: 'conflicting_instructions', label: 'Conflicting Instructions' },
-  { value: 'assignment_error', label: 'Assignment Error' },
-  { value: 'coordination_issue', label: 'Coordination Issue' },
-  { value: 'safety_concern', label: 'Safety Concern' },
-  { value: 'communication_gap', label: 'Communication Gap' },
-  { value: 'other', label: 'Other' },
-];
 
 export const ContentManagementView: React.FC = () => {
   const { currentUser } = useAuth();
@@ -681,8 +674,8 @@ export const ContentManagementView: React.FC = () => {
                       <span className="font-mono text-xs font-semibold text-[#191815] dark:text-[#F3F1EB]">
                         {issue.report_code}
                       </span>
-                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#F4F3EF] dark:bg-[#2A2825] text-[#5C5A54] dark:text-[#B4AFA6] capitalize">
-                        {issue.severity} · {issue.category.replace(/_/g, ' ')}
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#F4F3EF] dark:bg-[#2A2825] text-[#5C5A54] dark:text-[#B4AFA6]">
+                        <span className="capitalize">{issue.severity}</span> · {getIssueCategoryLabel(issue.category)}
                       </span>
                       <span
                         className={`text-[11px] font-medium px-2 py-0.5 rounded-md capitalize ${
@@ -697,8 +690,8 @@ export const ContentManagementView: React.FC = () => {
                       </span>
                     </div>
                     <p className="text-xs text-[#85827A] dark:text-[#8C877E] mt-1.5">
-                      Submitted by <strong className="text-[#191815] dark:text-[#F3F1EB]">{issue.reporter_name || 'Employee'}</strong>
-                      {issue.reported_user_name ? ` · Regarding ${issue.reported_user_name}` : ''} · {formatPHTDateTime(issue.created_at)}
+                      Submitted by <strong className="text-[#191815] dark:text-[#F3F1EB]">{issue.reporter_name || 'Utility Worker'}</strong>
+                      {issue.reported_user_name ? ` · Reported to ${issue.reported_user_name}` : ''} · {formatPHTDateTime(issue.created_at)}
                     </p>
                   </div>
 
@@ -782,7 +775,7 @@ export const ContentManagementView: React.FC = () => {
                           onChange={(e) => setIssueDraft({ ...issueDraft, category: e.target.value as IssueCategory })}
                           className="w-full px-3 py-2 rounded-lg bg-[#FAF9F6] dark:bg-[#1A1917] border border-[#DFDDD5] dark:border-[#3A3731] text-xs text-[#191815] dark:text-[#F3F1EB]"
                         >
-                          {ISSUE_CATEGORIES.map((c) => (
+                          {ISSUE_CATEGORY_OPTIONS.map((c) => (
                             <option key={c.value} value={c.value}>{c.label}</option>
                           ))}
                         </select>

@@ -223,7 +223,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onClick={() => onNavigate('issue_reports')}
                 className="px-3.5 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] border border-[#DFDDD5] dark:border-[#3A3731] text-[#191815] dark:text-[#F3F1EB] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Flag className="w-3.5 h-3.5 text-[#B42318] dark:text-[#FCA5A5]" /> Coordination Issues
+                <Flag className="w-3.5 h-3.5 text-[#B42318] dark:text-[#FCA5A5]" /> Issue Reports
               </button>
               <button
                 onClick={() => onNavigate('inventory')}
@@ -280,22 +280,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {/* Open Employee Issue Reports Alert Banner (Admin, Manager & Site Engineer Read-Only) */}
+        {/* Open Utility Issue Reports Alert Banner (Admin, Manager & Site Engineer) */}
         {(isAdmin || isManager || isSiteEngineer) && openIssues.length > 0 && (
           <div className="p-4 rounded-xl bg-[#FDF2F2] dark:bg-[#2D1616] border border-[#F5C6C4] dark:border-[#522525] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
               <Flag className="w-4 h-4 text-[#B42318] dark:text-[#FCA5A5] shrink-0 mt-0.5" />
               <div>
                 <div className="text-sm font-semibold text-[#191815] dark:text-[#F3F1EB] tabular-nums">
-                  {openIssues.length} open employee issue report{openIssues.length > 1 ? 's' : ''}{' '}
-                  {isSiteEngineer ? 'involving Site Engineers' : 'requiring attention'}
+                  {openIssues.length} open utility issue report{openIssues.length > 1 ? 's' : ''}{' '}
+                  {isSiteEngineer ? 'sent to Site Engineers' : 'requiring attention'}
                 </div>
                 <p className="text-xs text-[#5C5A54] dark:text-[#B4AFA6] mt-0.5">
                   {isSiteEngineer
-                    ? 'Field personnel flagged dispatch or coordination issues involving Site Engineers (read-only view for awareness).'
+                    ? 'Utilities submitted field or coordination issue reports to Site Engineers.'
                     : isManager
-                      ? 'Field workers reported dispatch or coordination errors involving Site Engineers.'
-                      : 'Field workers reported conflicting instructions, assignment errors, or coordination issues.'}
+                      ? 'Utilities submitted field or coordination issue reports to Operations Managers or Site Engineers.'
+                      : 'Utilities reported conflicting instructions, assignment errors, or field coordination issues.'}
                 </p>
               </div>
             </div>
@@ -303,7 +303,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onClick={() => onNavigate('issue_reports')}
               className="px-3.5 py-2 rounded-lg bg-[#B42318] hover:bg-[#991B1B] text-white font-medium text-xs shrink-0 transition-colors cursor-pointer whitespace-nowrap"
             >
-              {isSiteEngineer ? 'View Issue Reports' : 'Open Issue Reports'}
+              Open Issue Reports
             </button>
           </div>
         )}

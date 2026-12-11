@@ -70,7 +70,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'inventory', label: 'Spare Parts & Inventory', icon: Package },
     { id: 'spare_parts_consumed', label: 'Spare Parts Consumed', icon: Receipt },
     { id: 'equipment', label: 'Equipment & History', icon: Cpu },
-    { id: 'issue_reports', label: 'Coordination Issues', icon: ShieldAlert },
+    { id: 'issue_reports', label: 'Issue Reports', icon: ShieldAlert },
   ];
 
   const employeeNavItems: NavItem[] = [

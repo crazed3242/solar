@@ -842,11 +842,12 @@ export const api = {
     id: number,
     status: IssueStatus,
     resolvedById: number,
-    resolutionNotes?: string
+    resolutionNotes?: string,
+    workOrderId?: number | null
   ): Promise<IssueReport> => {
     try {
       if (await supabaseService.isTableReady('users')) {
-        return await supabaseService.updateIssueReportStatus(id, status, resolvedById, resolutionNotes);
+        return await supabaseService.updateIssueReportStatus(id, status, resolvedById, resolutionNotes, workOrderId);
       }
     } catch (err: any) {
       if (err.code !== 'PGRST205') throw err;
@@ -855,7 +856,12 @@ export const api = {
     const res = await fetch(`/api/issue-reports/${id}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status, resolved_by_id: resolvedById, resolution_notes: resolutionNotes }),
+      body: JSON.stringify({
+        status,
+        resolved_by_id: resolvedById,
+        resolution_notes: resolutionNotes,
+        work_order_id: workOrderId,
+      }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
