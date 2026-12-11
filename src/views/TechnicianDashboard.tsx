@@ -13,7 +13,7 @@ import {
   UserMinus,
   Flag,
 } from 'lucide-react';
-import { WorkOrder } from '../types';
+import { WorkOrder, isMaintenanceTypeConfirmed, getMaintenanceTypeLabel } from '../types';
 import { api } from '../services/api';
 import { formatPHTDate, getStatusBadge, getPriorityBadge } from '../utils/formatters';
 import { useAuth } from '../context/AuthContext';
@@ -87,7 +87,7 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
     try {
       setAcceptingId(woId);
       await api.acceptWorkOrder(woId, currentUser.id);
-      setFeedback({ type: 'success', message: 'Repair job claimed! Open it anytime to pull in fellow workers.' });
+      setFeedback({ type: 'success', message: 'Repair job claimed! Click "Add Crew" anytime to pull in fellow workers.' });
       await fetchMyOrders();
     } catch (err: any) {
       setFeedback({ type: 'error', message: err.message || 'Failed to accept work order' });
@@ -332,15 +332,22 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-xs font-semibold text-[#B45309] dark:text-[#F5B041]">{wo.work_order_code}</span>
-                      <span
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
-                          wo.type === 'corrective'
-                            ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]'
-                            : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD] border-[#C9DDFB] dark:border-[#243D63]'
-                        }`}
-                      >
-                        {wo.type === 'corrective' ? 'Corrective' : 'Preventive'}
-                      </span>
+                      {(() => {
+                        const confirmed = isMaintenanceTypeConfirmed(wo);
+                        return (
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
+                              !confirmed
+                                ? 'bg-[#F3F2EE] dark:bg-[#2A2824] text-[#5C5A54] dark:text-[#B4AFA6] border-[#DFDDD5] dark:border-[#3A3731]'
+                                : wo.type === 'corrective'
+                                  ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]'
+                                  : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD] border-[#C9DDFB] dark:border-[#243D63]'
+                            }`}
+                          >
+                            {getMaintenanceTypeLabel(wo)}
+                          </span>
+                        );
+                      })()}
                     </div>
 
                     <div className="text-sm font-semibold text-[#191815] dark:text-[#F3F1EB]">{wo.equipment_name}</div>
@@ -463,14 +470,13 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                 return (
                   <div
                     key={wo.id}
-                    onClick={() => onSelectWorkOrder(wo.id)}
-                    className="p-5 hover:bg-[#FAF9F6] dark:hover:bg-[#282623] transition-colors cursor-pointer space-y-2.5"
+                    className="p-5 space-y-2.5"
                   >
                     <div className="flex items-center justify-between flex-wrap gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono text-xs font-semibold text-[#B45309] dark:text-[#F5B041]">{wo.work_order_code}</span>
                         <span className="text-xs text-[#85827A] dark:text-[#8C877E]">·</span>
-                        <span className="text-xs font-medium text-[#5C5A54] dark:text-[#B4AFA6] capitalize">{wo.type}</span>
+                        <span className="text-xs font-medium text-[#5C5A54] dark:text-[#B4AFA6]">{getMaintenanceTypeLabel(wo)}</span>
                         <span className="text-xs text-[#85827A] dark:text-[#8C877E]">·</span>
                         <span className="text-xs font-medium text-[#191815] dark:text-[#F3F1EB]">
                           {isLead ? 'Lead' : 'Crew Member'}
@@ -487,9 +493,17 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                     </div>
                     <p className="text-xs text-[#5C5A54] dark:text-[#B4AFA6] line-clamp-2 leading-relaxed">{wo.problem_description}</p>
 
-                    <div className="flex items-center justify-between pt-2 gap-2">
+                    <div className="flex items-center justify-between pt-2 gap-2 flex-wrap">
                       <span className="text-xs font-mono text-[#85827A] dark:text-[#8C877E]">Due {formatPHTDate(wo.due_date)}</span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => onSelectWorkOrder(wo.id)}
+                          className="px-2.5 py-1.5 rounded-lg border font-medium text-xs inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#191815] dark:text-[#F3F1EB] border-[#DFDDD5] dark:border-[#3A3731]"
+                        >
+                          <UserPlus className="w-3 h-3" />
+                          Add Crew
+                        </button>
                         {!isLead && (
                           <button
                             disabled={leavingId === wo.id}
@@ -537,8 +551,7 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                 return (
                   <div
                     key={wo.id}
-                    onClick={() => onSelectWorkOrder(wo.id)}
-                    className="p-5 hover:bg-[#FAF9F6] dark:hover:bg-[#282623] transition-colors cursor-pointer space-y-2.5"
+                    className="p-5 space-y-2.5"
                   >
                     <div className="flex items-center justify-between flex-wrap gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -563,7 +576,15 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
 
                     <div className="flex items-center justify-between pt-2 gap-2 flex-wrap">
                       <span className="text-xs text-[#85827A] dark:text-[#8C877E]">{wo.plant_section}</span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => onSelectWorkOrder(wo.id)}
+                          className="px-2.5 py-1.5 rounded-lg border font-medium text-xs inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#191815] dark:text-[#F3F1EB] border-[#DFDDD5] dark:border-[#3A3731]"
+                        >
+                          <UserPlus className="w-3 h-3" />
+                          Add Crew
+                        </button>
                         {!isLead && (
                           <button
                             disabled={leavingId === wo.id}
@@ -657,7 +678,7 @@ export const TechnicianDashboard: React.FC<TechnicianDashboardProps> = ({
                     >
                       <td className="px-5 py-3.5 font-mono font-medium text-[#B45309] dark:text-[#F5B041]">{wo.work_order_code}</td>
                       <td className="px-5 py-3.5 text-[#191815] dark:text-[#F3F1EB] font-medium">{wo.equipment_name}</td>
-                      <td className="px-5 py-3.5 capitalize text-[#5C5A54] dark:text-[#B4AFA6]">{wo.type}</td>
+                      <td className="px-5 py-3.5 text-[#5C5A54] dark:text-[#B4AFA6]">{getMaintenanceTypeLabel(wo)}</td>
                       <td className="px-5 py-3.5 font-mono tabular-nums text-[#5C5A54] dark:text-[#B4AFA6]">{wo.labor_hours || 0} hrs</td>
                       <td className="px-5 py-3.5">
                         <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>

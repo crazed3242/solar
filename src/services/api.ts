@@ -1,4 +1,4 @@
-import { supabaseService } from './supabaseService';
+import { supabaseService, DEFAULT_SYSTEM_CONFIG } from './supabaseService';
 import {
   User,
   Equipment,
@@ -17,6 +17,10 @@ import {
   IssueCategory,
   IssueSeverity,
   IssueStatus,
+  SystemConfig,
+  SystemAnnouncement,
+  AnnouncementPriority,
+  AnnouncementAudience,
 } from '../types';
 
 async function parseJsonResponse<T = any>(res: Response, fallbackError: string): Promise<T> {
@@ -242,10 +246,16 @@ export const api = {
       if (await supabaseService.isTableReady('work_orders')) {
         return await supabaseService.getWorkOrder(id);
       }
-    } catch {}
+    } catch (err: any) {
+      if (err?.code !== 'PGRST205') throw err;
+    }
 
     const res = await fetch(`/api/work-orders/${id}`);
-    if (!res.ok) throw new Error('Work order not found');
+    if (!res.ok) {
+      const notFoundErr = new Error('Work order not found') as Error & { code?: string };
+      notFoundErr.code = res.status === 404 ? 'NOT_FOUND' : undefined;
+      throw notFoundErr;
+    }
     return res.json();
   },
 
@@ -870,6 +880,202 @@ export const api = {
       throw new Error(err.error || 'Failed to delete issue report');
     }
     return res.json();
+  },
+
+  // Content Management
+  updateMaintenanceReportContent: async (
+    reportId: number,
+    updates: {
+      identified_problem: string;
+      inspection_findings: string;
+      root_cause: string;
+      repair_procedures: string;
+      final_result: string;
+      follow_up_recommendations?: string;
+    },
+    actor: { id: number; email: string; role: string }
+  ): Promise<{ success: boolean }> => {
+    try {
+      if (await supabaseService.isTableReady('maintenance_reports')) {
+        await supabaseService.updateMaintenanceReportContent(reportId, updates, actor);
+        return { success: true };
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
+    const res = await fetch(`/api/maintenance-reports/${reportId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...updates, actor }),
+    });
+    return parseJsonResponse(res, 'Failed to update maintenance report');
+  },
+
+  deleteMaintenanceReport: async (
+    reportId: number,
+    workOrderId: number,
+    actor: { id: number; email: string; role: string }
+  ): Promise<{ success: boolean }> => {
+    try {
+      if (await supabaseService.isTableReady('maintenance_reports')) {
+        await supabaseService.deleteMaintenanceReport(reportId, workOrderId, actor);
+        return { success: true };
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
+    const res = await fetch(`/api/maintenance-reports/${reportId}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ actor }),
+    });
+    return parseJsonResponse(res, 'Failed to delete maintenance report');
+  },
+
+  updateIssueReportContent: async (
+    reportId: number,
+    updates: {
+      title: string;
+      description: string;
+      category: IssueCategory;
+      severity: IssueSeverity;
+    },
+    actor: { id: number; email: string; role: string }
+  ): Promise<IssueReport> => {
+    try {
+      if (await supabaseService.isTableReady('issue_reports')) {
+        return await supabaseService.updateIssueReportContent(reportId, updates, actor);
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
+    const res = await fetch(`/api/issue-reports/${reportId}/content`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...updates, actor }),
+    });
+    return parseJsonResponse<IssueReport>(res, 'Failed to update issue report');
+  },
+
+  // System Management: Settings, Categories & Announcements
+  getSystemConfig: async (): Promise<SystemConfig> => {
+    try {
+      if (await supabaseService.isTableReady('audit_logs')) {
+        return await supabaseService.getSystemConfig();
+      }
+    } catch {}
+    try {
+      const res = await fetch('/api/system/config');
+      if (res.ok) {
+        const data = await res.json();
+        if (data) return { ...DEFAULT_SYSTEM_CONFIG, ...data, categories: { ...DEFAULT_SYSTEM_CONFIG.categories, ...(data.categories || {}) } };
+      }
+    } catch {}
+    return { ...DEFAULT_SYSTEM_CONFIG, categories: { ...DEFAULT_SYSTEM_CONFIG.categories } };
+  },
+
+  saveSystemConfig: async (
+    config: SystemConfig,
+    actor: { id: number; email: string; role: string }
+  ): Promise<SystemConfig> => {
+    try {
+      if (await supabaseService.isTableReady('audit_logs')) {
+        return await supabaseService.saveSystemConfig(config, actor);
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
+    const res = await fetch('/api/system/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ config, actor }),
+    });
+    return parseJsonResponse<SystemConfig>(res, 'Failed to save system settings');
+  },
+
+  getAnnouncements: async (): Promise<SystemAnnouncement[]> => {
+    try {
+      if (await supabaseService.isTableReady('audit_logs')) {
+        return await supabaseService.getAnnouncements();
+      }
+    } catch {}
+    try {
+      const res = await fetch('/api/system/announcements');
+      if (res.ok) return await res.json();
+    } catch {}
+    return [];
+  },
+
+  createAnnouncement: async (
+    announcement: {
+      title: string;
+      message: string;
+      priority: AnnouncementPriority;
+      audience: AnnouncementAudience;
+      is_active?: boolean;
+    },
+    actor: { id: number; email: string; role: string; full_name: string }
+  ): Promise<SystemAnnouncement> => {
+    try {
+      if (await supabaseService.isTableReady('audit_logs')) {
+        return await supabaseService.createAnnouncement(announcement, actor);
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
+    const res = await fetch('/api/system/announcements', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ announcement, actor }),
+    });
+    return parseJsonResponse<SystemAnnouncement>(res, 'Failed to create announcement');
+  },
+
+  updateAnnouncement: async (
+    id: string,
+    updates: Partial<Pick<SystemAnnouncement, 'title' | 'message' | 'priority' | 'audience' | 'is_active'>>,
+    actor: { id: number; email: string; role: string }
+  ): Promise<SystemAnnouncement> => {
+    try {
+      if (await supabaseService.isTableReady('audit_logs')) {
+        return await supabaseService.updateAnnouncement(id, updates, actor);
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
+    const res = await fetch(`/api/system/announcements/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ updates, actor }),
+    });
+    return parseJsonResponse<SystemAnnouncement>(res, 'Failed to update announcement');
+  },
+
+  deleteAnnouncement: async (
+    id: string,
+    actor: { id: number; email: string; role: string }
+  ): Promise<{ success: boolean }> => {
+    try {
+      if (await supabaseService.isTableReady('audit_logs')) {
+        await supabaseService.deleteAnnouncement(id, actor);
+        return { success: true };
+      }
+    } catch (err: any) {
+      if (err.code !== 'PGRST205') throw err;
+    }
+
+    const res = await fetch(`/api/system/announcements/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ actor }),
+    });
+    return parseJsonResponse(res, 'Failed to delete announcement');
   },
 
   // System Clean Reset

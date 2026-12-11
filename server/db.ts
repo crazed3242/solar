@@ -139,8 +139,15 @@ export async function resetAllDataToCleanSlate() {
   try {
     await client.query('BEGIN');
     await client.query(`
-      DELETE FROM issue_reports;
-      DELETE FROM work_order_collaborators;
+      DO $$
+      BEGIN
+        IF to_regclass('public.issue_reports') IS NOT NULL THEN
+          EXECUTE 'DELETE FROM issue_reports';
+        END IF;
+        IF to_regclass('public.work_order_collaborators') IS NOT NULL THEN
+          EXECUTE 'DELETE FROM work_order_collaborators';
+        END IF;
+      END $$;
       DELETE FROM approvals;
       DELETE FROM attachments;
       DELETE FROM checklist_results;
@@ -152,7 +159,7 @@ export async function resetAllDataToCleanSlate() {
       DELETE FROM work_order_parts;
       DELETE FROM work_order_status_history;
       DELETE FROM work_orders;
-      DELETE FROM audit_logs;
+      DELETE FROM audit_logs WHERE entity_type NOT IN ('__system_config', '__system_announcement');
 
       -- Reset equipment status & failure count while preserving accounts and spare parts inventories
       UPDATE equipment
@@ -172,7 +179,7 @@ export async function resetAllDataToCleanSlate() {
       SELECT setval('attachments_id_seq', 1, false);
       SELECT setval('notifications_id_seq', 1, false);
       SELECT setval('approvals_id_seq', 1, false);
-      SELECT setval('audit_logs_id_seq', 1, false);
+      SELECT setval('audit_logs_id_seq', COALESCE((SELECT MAX(id) FROM audit_logs), 1), (SELECT COUNT(*) > 0 FROM audit_logs));
       SELECT setval('inventory_transactions_id_seq', 1, false);
       SELECT setval('maintenance_schedules_id_seq', 1, false);
     `);

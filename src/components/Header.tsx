@@ -16,14 +16,24 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { formatPHTDateTime } from '../utils/formatters';
+import { NotificationItem } from '../types';
 
 interface HeaderProps {
   onToggleSidebar?: () => void;
   onNavigate?: (tab: string) => void;
+  onNotificationClick?: (notification: NotificationItem) => void;
   onOpenSupabase?: () => void;
+  siteName?: string;
+  facilityLocation?: string;
 }
 
-export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onOpenSupabase }) => {
+export const Header: React.FC<HeaderProps> = ({
+  onToggleSidebar,
+  onNotificationClick,
+  onOpenSupabase,
+  siteName,
+  facilityLocation,
+}) => {
   const {
     currentUser,
     notifications,
@@ -112,10 +122,10 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onOpenSupabase 
           </div>
           <div className="min-w-0">
             <div className="font-serif font-semibold text-[#191815] dark:text-[#F3F1EB] tracking-tight text-base leading-none truncate">
-              Solar Panel Power Plant
+              {siteName || 'Solar Panel Power Plant'}
             </div>
             <p className="text-[11px] text-[#85827A] dark:text-[#8C877E] hidden sm:block mt-0.5 truncate">
-              Kirahon, Misamis Oriental · Maintenance Management
+              {facilityLocation || 'Kirahon, Misamis Oriental'} · Maintenance Management
             </p>
           </div>
         </div>
@@ -129,15 +139,17 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onOpenSupabase 
 
       {/* Right Controls */}
       <div className="flex items-center gap-2 shrink-0">
-        {/* Supabase Integration Button */}
-        <button
-          onClick={onOpenSupabase}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] border border-[#E2E0D8] dark:border-[#36342F] text-[#5C5A54] dark:text-[#B4AFA6] hover:text-[#191815] dark:hover:text-[#F3F1EB] text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
-          title="Supabase Backend Settings & Schema"
-        >
-          <Database className="w-3.5 h-3.5 text-[#156B3E] dark:text-[#6EE7A8]" />
-          <span className="hidden sm:inline">Supabase</span>
-        </button>
+        {/* Supabase Integration Button (Admin Only) */}
+        {currentUser?.role === 'admin' && (
+          <button
+            onClick={onOpenSupabase}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] border border-[#E2E0D8] dark:border-[#36342F] text-[#5C5A54] dark:text-[#B4AFA6] hover:text-[#191815] dark:hover:text-[#F3F1EB] text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+            title="Supabase Backend Settings & Schema"
+          >
+            <Database className="w-3.5 h-3.5 text-[#156B3E] dark:text-[#6EE7A8]" />
+            <span className="hidden sm:inline">Supabase</span>
+          </button>
+        )}
 
         {/* Dark Mode Toggle (Icon-only, beside Notifications) */}
         <button
@@ -193,7 +205,13 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onOpenSupabase 
                   notifications.map((n) => (
                     <div
                       key={n.id}
-                      onClick={() => markNotificationRead(n.id)}
+                      onClick={() => {
+                        if (!n.is_read) {
+                          markNotificationRead(n.id);
+                        }
+                        setShowNotifMenu(false);
+                        onNotificationClick?.(n);
+                      }}
                       className={`px-4 py-3 text-xs transition-colors cursor-pointer hover:bg-[#FAF9F6] dark:hover:bg-[#292723] ${
                         !n.is_read ? 'bg-[#FEF7EC]/50 dark:bg-[#2B1F11]/60' : ''
                       }`}
@@ -205,9 +223,14 @@ export const Header: React.FC<HeaderProps> = ({ onToggleSidebar, onOpenSupabase 
                         )}
                       </div>
                       <p className="text-[#5C5A54] dark:text-[#B4AFA6] mt-1 leading-relaxed">{n.message}</p>
-                      <span className="text-[11px] font-mono tabular-nums text-[#85827A] dark:text-[#8C877E] mt-1.5 block">
-                        {formatPHTDateTime(n.created_at)}
-                      </span>
+                      <div className="flex items-center justify-between gap-2 mt-1.5">
+                        <span className="text-[11px] font-mono tabular-nums text-[#85827A] dark:text-[#8C877E]">
+                          {formatPHTDateTime(n.created_at)}
+                        </span>
+                        <span className="text-[11px] font-medium text-[#B45309] dark:text-[#F6B966]">
+                          Open →
+                        </span>
+                      </div>
                     </div>
                   ))
                 )}

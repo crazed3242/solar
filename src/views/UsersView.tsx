@@ -40,11 +40,26 @@ export const UsersView: React.FC = () => {
   const [createError, setCreateError] = useState<string | null>(null);
   const [newUser, setNewUser] = useState(defaultNewUser);
 
+  const [departmentOptions, setDepartmentOptions] = useState<string[]>([
+    'Administration',
+    'Plant Management',
+    'Site Engineering',
+    'Electrical Maintenance',
+    'PV Array Operations',
+    'Utilities & Grounds',
+  ]);
+
   const fetchUsers = async () => {
     setLoading(true);
     try {
-      const data = await api.getUsers();
+      const [data, cfg] = await Promise.all([
+        api.getUsers(),
+        api.getSystemConfig().catch(() => null),
+      ]);
       setUsers(data);
+      if (cfg?.categories?.departments && cfg.categories.departments.length > 0) {
+        setDepartmentOptions(cfg.categories.departments);
+      }
     } catch (err) {
       console.error('Failed to load users:', err);
     } finally {
@@ -504,10 +519,16 @@ export const UsersView: React.FC = () => {
                   <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium mb-1">Department</label>
                   <input
                     type="text"
+                    list="plant-department-options"
                     value={newUser.department}
                     onChange={(e) => setNewUser({ ...newUser, department: e.target.value })}
                     className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
                   />
+                  <datalist id="plant-department-options">
+                    {departmentOptions.map((dept) => (
+                      <option key={dept} value={dept} />
+                    ))}
+                  </datalist>
                 </div>
                 <div>
                   <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium mb-1">Phone</label>

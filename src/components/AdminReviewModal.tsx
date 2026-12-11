@@ -132,7 +132,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
 
           {/* Action Choice */}
           <div>
-            <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1.5">Admin Determination *</label>
+            <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1.5">Review Determination *</label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
@@ -175,7 +175,7 @@ export const AdminReviewModal: React.FC<AdminReviewModalProps> = ({
           {/* Comments */}
           <div>
             <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1">
-              Admin Review Comments &amp; Inspection Feedback *
+              Review Comments &amp; Inspection Feedback *
             </label>
             <textarea
               required

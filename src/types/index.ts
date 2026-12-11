@@ -62,6 +62,39 @@ export interface Equipment {
 
 export type MaintenanceType = 'corrective' | 'preventive';
 export type WorkOrderPriority = 'low' | 'medium' | 'high' | 'critical';
+
+export const OPERATIONAL_IMPACT_OPTIONS = [
+  'No Power Impact (Routine / Preventive)',
+  'Reduced Output / Minor Fault',
+  'Section Offline / Partial Shutdown',
+  'Full Equipment Shutdown / Critical',
+] as const;
+
+export type OperationalImpactLevel = (typeof OPERATIONAL_IMPACT_OPTIONS)[number];
+
+export const isMaintenanceTypeConfirmed = (wo: {
+  status?: string | null;
+  report_id?: number | null;
+  report?: unknown;
+  problem_description?: string | null;
+}): boolean =>
+  Boolean(
+    wo.report_id ||
+      wo.report ||
+      (wo.status && ['completed_pending_review', 'revision_required', 'approved', 'closed'].includes(wo.status)) ||
+      (wo.problem_description || '').startsWith('Scheduled Preventive Maintenance:')
+  );
+
+export const getMaintenanceTypeLabel = (wo: {
+  type?: MaintenanceType | string | null;
+  status?: string | null;
+  report_id?: number | null;
+  report?: unknown;
+  problem_description?: string | null;
+}): string => {
+  if (!isMaintenanceTypeConfirmed(wo)) return 'Pending Utilities';
+  return wo.type === 'preventive' ? 'Preventive' : 'Corrective';
+};
 export type WorkOrderStatus =
   | 'open'
   | 'assigned'
@@ -377,6 +410,7 @@ export interface DailyActivityItem {
   final_result: string;
   equipment_restored: number;
   restoration_time?: string;
+  follow_up_recommendations?: string;
   submitted_at: string;
   work_order_id: number;
   work_order_code: string;
@@ -420,3 +454,38 @@ export interface ACIDTestResult {
   explanation?: string;
   error?: string;
 }
+
+export interface SystemConfig {
+  site_name: string;
+  facility_location: string;
+  timezone_label: string;
+  support_email: string;
+  maintenance_mode: boolean;
+  default_labor_rate: number;
+  session_timeout_minutes: number;
+  failed_login_alert_threshold: number;
+  enforce_admin_only_registration: boolean;
+  categories: {
+    equipment: string[];
+    issue_categories: string[];
+    departments: string[];
+  };
+  updated_at?: string;
+  updated_by?: string;
+}
+
+export type AnnouncementPriority = 'info' | 'notice' | 'urgent';
+export type AnnouncementAudience = 'all' | 'site_engineer' | 'manager' | 'employee';
+
+export interface SystemAnnouncement {
+  id: string;
+  title: string;
+  message: string;
+  priority: AnnouncementPriority;
+  audience: AnnouncementAudience;
+  is_active: boolean;
+  created_by_name: string;
+  created_at: string;
+  updated_at: string;
+}
+

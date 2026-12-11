@@ -24,6 +24,8 @@ import {
   isSiteEngineerRole,
   isEmployeeRole,
   getRoleLabel,
+  isMaintenanceTypeConfirmed,
+  getMaintenanceTypeLabel,
 } from '../types';
 import { formatPHTDateTime, formatPHTDate, formatCurrency, getStatusBadge, getPriorityBadge } from '../utils/formatters';
 import { useAuth } from '../context/AuthContext';
@@ -130,6 +132,8 @@ export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
 
   const statusBadge = getStatusBadge(workOrder.status);
   const priorityBadge = getPriorityBadge(workOrder.priority);
+  const typeConfirmed = isMaintenanceTypeConfirmed(workOrder);
+  const typeLabel = getMaintenanceTypeLabel(workOrder);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#191815]/40 dark:bg-black/65 backdrop-blur-[2px] overflow-y-auto">
@@ -138,9 +142,11 @@ export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
         <div className="flex items-start justify-between gap-4 px-6 py-4 bg-[#FAF9F6] dark:bg-[#1D1C19] border-b border-[#EFECE6] dark:border-[#2A2824]">
           <div className="flex items-start gap-3">
             <div className={`p-2 rounded-xl border mt-0.5 ${
-              workOrder.type === 'corrective'
-                ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]'
-                : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD] border-[#C9DDFB] dark:border-[#243D63]'
+              !typeConfirmed
+                ? 'bg-[#F3F2EE] dark:bg-[#2A2824] text-[#5C5A54] dark:text-[#B4AFA6] border-[#DFDDD5] dark:border-[#3A3731]'
+                : workOrder.type === 'corrective'
+                  ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]'
+                  : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD] border-[#C9DDFB] dark:border-[#243D63]'
             }`}>
               <Wrench className="w-4 h-4" />
             </div>
@@ -149,12 +155,14 @@ export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
                 <span className="font-mono text-base sm:text-lg font-semibold text-[#191815] dark:text-[#F3F1EB] tabular-nums">
                   {workOrder.work_order_code}
                 </span>
-                <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium capitalize border ${
-                  workOrder.type === 'corrective'
-                    ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]'
-                    : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD] border-[#C9DDFB] dark:border-[#243D63]'
+                <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
+                  !typeConfirmed
+                    ? 'bg-[#F3F2EE] dark:bg-[#2A2824] text-[#5C5A54] dark:text-[#B4AFA6] border-[#DFDDD5] dark:border-[#3A3731]'
+                    : workOrder.type === 'corrective'
+                      ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]'
+                      : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD] border-[#C9DDFB] dark:border-[#243D63]'
                 }`}>
-                  {workOrder.type}
+                  {typeLabel}
                 </span>
                 <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${statusBadge.bg} ${statusBadge.text} ${statusBadge.border}`}>
                   {statusBadge.label}
@@ -368,8 +376,22 @@ export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
               </div>
               {workOrder.operational_impact && (
                 <div className="pt-2.5 border-t border-[#EFECE6] dark:border-[#2A2824]">
-                  <span className="text-[11px] font-medium text-[#B42318] dark:text-[#FCA5A5] block">Operational Impact</span>
-                  <p className="text-[#5C5A54] dark:text-[#B4AFA6] mt-1 text-xs leading-relaxed">{workOrder.operational_impact}</p>
+                  <span className="text-[11px] font-medium text-[#85827A] dark:text-[#8C877E] block mb-1.5">Operational Impact</span>
+                  <span
+                    className={`inline-flex items-center px-2.5 py-1 rounded-md border text-xs font-medium ${
+                      workOrder.operational_impact.includes('Full Equipment Shutdown')
+                        ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]'
+                        : workOrder.operational_impact.includes('Section Offline')
+                          ? 'bg-[#FEF5E7] dark:bg-[#332412] text-[#9A4E0B] dark:text-[#F6B966] border-[#F5D6A7] dark:border-[#593D1B]'
+                          : workOrder.operational_impact.includes('Reduced Output')
+                            ? 'bg-[#FEF9EC] dark:bg-[#2B2212] text-[#B45309] dark:text-[#F5B041] border-[#F4DFB0] dark:border-[#4D3A18]'
+                            : workOrder.operational_impact.includes('No Power Impact')
+                              ? 'bg-[#EEF8F2] dark:bg-[#13291D] text-[#156B3E] dark:text-[#6EE7A8] border-[#C5E8D4] dark:border-[#1F4A33]'
+                              : 'bg-white dark:bg-[#22211E] text-[#5C5A54] dark:text-[#B4AFA6] border-[#DFDDD5] dark:border-[#3A3731]'
+                    }`}
+                  >
+                    {workOrder.operational_impact}
+                  </span>
                 </div>
               )}
               {workOrder.instructions && (
@@ -384,9 +406,18 @@ export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
           {/* Maintenance Report Details if Available */}
           {workOrder.report && (
             <div className="space-y-2.5">
-              <h4 className="font-serif text-sm font-semibold text-[#191815] dark:text-[#F3F1EB] flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#156B3E] dark:text-[#6EE7A8]" /> Technician Maintenance Report Findings
-              </h4>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-serif text-sm font-semibold text-[#191815] dark:text-[#F3F1EB] flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#156B3E] dark:text-[#6EE7A8]" /> Technician Maintenance Report Findings
+                </h4>
+                <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
+                  workOrder.type === 'corrective'
+                    ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]'
+                    : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD] border-[#C9DDFB] dark:border-[#243D63]'
+                }`}>
+                  Utilities Classified: {typeLabel}
+                </span>
+              </div>
               <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#1D1C19] border border-[#C5E8D4] dark:border-[#1F4A33] space-y-3.5">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pb-3 border-b border-[#EFECE6] dark:border-[#2A2824]">
                   <div>
@@ -728,12 +759,6 @@ export const WorkOrderDetailModal: React.FC<WorkOrderDetailModalProps> = ({
               </>
             )}
 
-            <button
-              onClick={onClose}
-              className="px-3.5 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs border border-[#DFDDD5] dark:border-[#3A3731] cursor-pointer transition-colors"
-            >
-              Close Window
-            </button>
           </div>
         </div>
       </div>

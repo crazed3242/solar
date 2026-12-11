@@ -16,8 +16,71 @@ import {
   IssueCategory,
   IssueSeverity,
   IssueStatus,
+  SystemConfig,
+  SystemAnnouncement,
+  AnnouncementPriority,
+  AnnouncementAudience,
 } from '../types';
 import { getPHTDateString } from '../utils/formatters';
+
+export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
+  site_name: 'Solar Panel Power Plant',
+  facility_location: 'Kirahon, Misamis Oriental',
+  timezone_label: 'Asia/Manila (PHT, UTC+8)',
+  support_email: 'admin@kirahonsolar.ph',
+  maintenance_mode: false,
+  default_labor_rate: 50,
+  session_timeout_minutes: 480,
+  failed_login_alert_threshold: 3,
+  enforce_admin_only_registration: true,
+  categories: {
+    equipment: [
+      'Solar PV Array',
+      'Central Inverter',
+      'String Inverter',
+      'Combiner Box',
+      'Step-Up Transformer',
+      'Medium Voltage Switchgear',
+      'Solar Tracker Motor',
+      'Weather & Pyranometer Station',
+      'Battery Storage (BESS)',
+    ],
+    issue_categories: [
+      'Conflicting Instructions',
+      'Assignment Error',
+      'Coordination Issue',
+      'Safety Concern',
+      'Communication Gap',
+      'Other',
+    ],
+    departments: [
+      'Administration',
+      'Plant Management',
+      'Site Engineering',
+      'Electrical Maintenance',
+      'PV Array Operations',
+      'Utilities & Grounds',
+    ],
+  },
+};
+
+const INTERNAL_CONFIG_ENTITY = '__system_config';
+const INTERNAL_ANNOUNCEMENT_ENTITY = '__system_announcement';
+
+async function verifyActiveAdminActor(actor?: { id?: number; role?: string } | null): Promise<{ id: number; email: string; role: string; full_name: string }> {
+  if (!actor?.id) {
+    throw new Error('Administrator authentication is required for this action.');
+  }
+  const { data: user, error } = await supabase
+    .from('users')
+    .select('id, email, role, status, full_name')
+    .eq('id', actor.id)
+    .maybeSingle();
+  if (error || !user || user.role !== 'admin' || user.status !== 'active') {
+    throw new Error('Only active System Administrators are authorized to perform this action.');
+  }
+  return user;
+}
 
 function computeNextSequence(codes: Array<string | null | undefined>, prefix: string): string {
   let maxSeq = 0;
@@ -67,14 +130,61 @@ export const supabaseService = {
     }
 
     if (!user) {
+      try {
+        await supabase.from('audit_logs').insert({
+          user_id: null,
+          user_email: rawIdentifier || 'unknown',
+          user_role: 'anonymous',
+          action: 'FAILED_LOGIN',
+          entity_type: 'security',
+          entity_id: null,
+          details_json: JSON.stringify({
+            identifier: rawIdentifier,
+            reason: 'Account not found',
+          }),
+          ip_address: 'Browser Client',
+        });
+      } catch {}
       throw new Error('Account not found. Check your Email, Employee ID, or Full Name.');
     }
 
     if (user.status === 'pending') {
+      try {
+        await supabase.from('audit_logs').insert({
+          user_id: user.id,
+          user_email: user.email,
+          user_role: user.role,
+          action: 'UNAUTHORIZED_ACCESS',
+          entity_type: 'security',
+          entity_id: String(user.id),
+          details_json: JSON.stringify({
+            identifier: rawIdentifier,
+            reason: 'Login attempted on pending account',
+            status: user.status,
+          }),
+          ip_address: 'Browser Client',
+        });
+      } catch {}
       throw new Error('Your account is pending Administrator approval. You can sign in once an Admin approves your account.');
     }
 
     if (user.status !== 'active') {
+      try {
+        await supabase.from('audit_logs').insert({
+          user_id: user.id,
+          user_email: user.email,
+          user_role: user.role,
+          action: 'UNAUTHORIZED_ACCESS',
+          entity_type: 'security',
+          entity_id: String(user.id),
+          details_json: JSON.stringify({
+            identifier: rawIdentifier,
+            reason: 'Login attempted on deactivated account',
+            status: user.status,
+          }),
+          ip_address: 'Browser Client',
+        });
+      } catch {}
       throw new Error('Account is deactivated. Contact Administrator.');
     }
 
@@ -87,6 +197,22 @@ export const supabaseService = {
       ? bcrypt.compareSync(trimmedPwd, user.password_hash)
       : Boolean(user.password_hash) && user.password_hash === trimmedPwd;
     if (!valid) {
+      try {
+        await supabase.from('audit_logs').insert({
+          user_id: user.id,
+          user_email: user.email,
+          user_role: user.role,
+          action: 'FAILED_LOGIN',
+          entity_type: 'security',
+          entity_id: String(user.id),
+          details_json: JSON.stringify({
+            identifier: rawIdentifier,
+            full_name: user.full_name,
+            reason: 'Invalid password',
+          }),
+          ip_address: 'Browser Client',
+        });
+      } catch {}
       throw new Error('Incorrect password. Please check your password and try again.');
     }
 
@@ -195,6 +321,18 @@ export const supabaseService = {
     created_by_id?: number;
   }): Promise<User> => {
     if (!userData.created_by_id) {
+      try {
+        await supabase.from('audit_logs').insert({
+          user_id: null,
+          user_email: userData.email || 'anonymous',
+          user_role: 'anonymous',
+          action: 'UNAUTHORIZED_ACCESS',
+          entity_type: 'security',
+          entity_id: null,
+          details_json: JSON.stringify({ reason: 'Account creation attempted without admin actor' }),
+          ip_address: 'Browser Client',
+        });
+      } catch {}
       throw new Error('Unauthorized: Only an active System Administrator can create accounts.');
     }
     const { data: actor } = await supabase
@@ -203,6 +341,18 @@ export const supabaseService = {
       .eq('id', userData.created_by_id)
       .maybeSingle();
     if (!actor || actor.role !== 'admin' || actor.status !== 'active') {
+      try {
+        await supabase.from('audit_logs').insert({
+          user_id: actor?.id || null,
+          user_email: actor?.email || 'unknown',
+          user_role: actor?.role || 'unknown',
+          action: 'UNAUTHORIZED_ACCESS',
+          entity_type: 'security',
+          entity_id: actor ? String(actor.id) : null,
+          details_json: JSON.stringify({ reason: 'Non-admin attempted to provision account' }),
+          ip_address: 'Browser Client',
+        });
+      } catch {}
       throw new Error('Unauthorized: Only an active System Administrator can create accounts.');
     }
 
@@ -562,9 +712,14 @@ export const supabaseService = {
       .from('work_orders')
       .select('*, equipment:equipment(*), technician:users!assigned_technician_id(*), creator:users!created_by_id(full_name, role)')
       .eq('id', id)
-      .single();
+      .maybeSingle();
 
     if (error) throw error;
+    if (!wo) {
+      const notFoundErr = new Error('Work order not found') as Error & { code?: string };
+      notFoundErr.code = 'NOT_FOUND';
+      throw notFoundErr;
+    }
 
     const [statusHistory, report, partsUsed, attachmentsRes, checklistResults, approvals, collabRes] = await Promise.all([
       supabase.from('work_order_status_history').select('*, user:users(full_name)').eq('work_order_id', id).order('timestamp', { ascending: true }),
@@ -639,12 +794,18 @@ export const supabaseService = {
     );
 
     const initialStatus = data.assigned_technician_id ? 'assigned' : 'open';
+    const initialDbType =
+      data.type === 'preventive' || data.type === 'corrective'
+        ? data.type
+        : String(data.operational_impact || '').includes('No Power Impact')
+          ? 'preventive'
+          : 'corrective';
 
     const { data: wo, error } = await supabase
       .from('work_orders')
       .insert({
         work_order_code: workOrderCode,
-        type: data.type,
+        type: initialDbType,
         equipment_id: data.equipment_id,
         problem_description: data.problem_description,
         operational_impact: data.operational_impact || '',
@@ -693,13 +854,16 @@ export const supabaseService = {
       }
     }
 
-    // If corrective, update equipment operational status and increment failure count
-    if (data.type === 'corrective') {
+    // Mark equipment under_maintenance if operational impact indicates a fault or shutdown
+    if (
+      String(data.operational_impact || '').includes('Shutdown') ||
+      String(data.operational_impact || '').includes('Fault') ||
+      data.type === 'corrective'
+    ) {
       await supabase
         .from('equipment')
         .update({
           operational_status: 'under_maintenance',
-          failure_count: Number(eqRow.failure_count || 0) + 1,
           updated_at: new Date().toISOString(),
         })
         .eq('id', data.equipment_id);
@@ -1206,9 +1370,20 @@ export const supabaseService = {
       }
     }
 
-    // 6. Update work order status to completed_pending_review & calculate costs
-    const laborHours = Number(reportData.total_labor_hours) || 0;
-    const laborCost = laborHours * 50.0;
+    // 6. Update work order status, utilities-classified maintenance type, & calculate costs
+    const confirmedMaintenanceType =
+      reportData.maintenance_type === 'preventive' || reportData.maintenance_type === 'corrective'
+        ? reportData.maintenance_type
+        : wo.type || 'corrective';
+    const laborHours = Math.max(0, Number(reportData.total_labor_hours) || 0);
+    let configuredLaborRate = DEFAULT_SYSTEM_CONFIG.default_labor_rate;
+    try {
+      const cfg = await supabaseService.getSystemConfig();
+      if (typeof cfg.default_labor_rate === 'number' && cfg.default_labor_rate >= 0) {
+        configuredLaborRate = cfg.default_labor_rate;
+      }
+    } catch {}
+    const laborCost = laborHours * configuredLaborRate;
     const prevPartsCost = Number(wo.parts_cost) || 0;
     const updatedPartsCost = prevPartsCost + partsTotalCost;
     const updatedTotalCost = laborCost + updatedPartsCost;
@@ -1216,6 +1391,7 @@ export const supabaseService = {
     const { error: woUpdateErr } = await supabase
       .from('work_orders')
       .update({
+        type: confirmedMaintenanceType,
         status: 'completed_pending_review',
         actual_completion: new Date().toISOString(),
         labor_hours: laborHours,
@@ -1235,12 +1411,37 @@ export const supabaseService = {
       throw woUpdateErr;
     }
 
+    // Keep equipment failure_count accurate on first submission and on revision type changes
+    if (wo.equipment_id) {
+      const currentFailures = Number(wo.equipment?.failure_count || 0);
+      let nextFailures: number | null = null;
+      if (!existingReport && confirmedMaintenanceType === 'corrective') {
+        nextFailures = currentFailures + 1;
+      } else if (existingReport && wo.type !== confirmedMaintenanceType) {
+        nextFailures =
+          confirmedMaintenanceType === 'corrective'
+            ? currentFailures + 1
+            : Math.max(0, currentFailures - 1);
+      }
+      if (nextFailures !== null) {
+        try {
+          await supabase
+            .from('equipment')
+            .update({
+              failure_count: nextFailures,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', wo.equipment_id);
+        } catch {}
+      }
+    }
+
     await supabase.from('work_order_status_history').insert({
       work_order_id: id,
       from_status: wo.status,
       to_status: 'completed_pending_review',
       changed_by_id: techId,
-      notes: 'Maintenance report submitted for supervisor review',
+      notes: `Maintenance report submitted (${confirmedMaintenanceType === 'preventive' ? 'Preventive' : 'Corrective'}) for supervisor review`,
     });
 
     // 7. Notify manager(s) / administrator
@@ -1632,9 +1833,15 @@ export const supabaseService = {
     await supabase.from('notifications').update({ is_read: 1 }).eq('id', id);
   },
 
-  // 7. Audit Logs
+  // 7. Audit Logs (excluding internal system config/announcement storage rows)
   getAuditLogs: async (entityType?: string, action?: string, limit = 100): Promise<AuditLogItem[]> => {
-    let q = supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(limit);
+    let q = supabase
+      .from('audit_logs')
+      .select('*')
+      .neq('entity_type', INTERNAL_CONFIG_ENTITY)
+      .neq('entity_type', INTERNAL_ANNOUNCEMENT_ENTITY)
+      .order('created_at', { ascending: false })
+      .limit(limit);
     if (entityType && entityType !== 'all') {
       q = q.eq('entity_type', entityType);
     }
@@ -1647,12 +1854,21 @@ export const supabaseService = {
   },
 
   deleteAuditLog: async (id: number): Promise<void> => {
-    const { error } = await supabase.from('audit_logs').delete().eq('id', id);
+    const { error } = await supabase
+      .from('audit_logs')
+      .delete()
+      .eq('id', id)
+      .neq('entity_type', INTERNAL_CONFIG_ENTITY)
+      .neq('entity_type', INTERNAL_ANNOUNCEMENT_ENTITY);
     if (error) throw error;
   },
 
   clearAuditLogs: async (actionFilter?: string): Promise<void> => {
-    let q = supabase.from('audit_logs').delete();
+    let q = supabase
+      .from('audit_logs')
+      .delete()
+      .neq('entity_type', INTERNAL_CONFIG_ENTITY)
+      .neq('entity_type', INTERNAL_ANNOUNCEMENT_ENTITY);
     if (actionFilter && actionFilter !== 'all') {
       q = q.ilike('action', `%${actionFilter}%`);
     } else {
@@ -1697,6 +1913,7 @@ export const supabaseService = {
         final_result,
         equipment_restored,
         restoration_time,
+        follow_up_recommendations,
         submitted_at,
         technician:users!technician_id(id, full_name, employee_id),
         work_order:work_orders!work_order_id(
@@ -1789,6 +2006,7 @@ export const supabaseService = {
       final_result: r.final_result,
       equipment_restored: r.equipment_restored,
       restoration_time: r.restoration_time,
+      follow_up_recommendations: r.follow_up_recommendations || '',
       submitted_at: r.submitted_at,
       work_order_id: r.work_order_id,
       work_order_code: r.work_order.work_order_code,
@@ -1894,7 +2112,7 @@ export const supabaseService = {
           type: 'preventive',
           equipment_id: sched.equipment_id,
           problem_description: `Scheduled Preventive Maintenance: ${sched.title}`,
-          operational_impact: 'Scheduled preventive inspection',
+          operational_impact: 'No Power Impact (Routine / Preventive)',
           plant_section: sched.equipment?.plant_section || 'Solar Array',
           location: sched.equipment?.location_description || '',
           assigned_technician_id: sched.default_technician_id || null,
@@ -2000,6 +2218,10 @@ export const supabaseService = {
     const equipFailures = equipment
       .map((e) => {
         const eqWos = workOrders.filter((w) => w.equipment_id === e.id);
+        const isConfirmed = (w: any) =>
+          reportHoursByWo.has(w.id) ||
+          ['completed_pending_review', 'revision_required', 'approved', 'closed'].includes(w.status) ||
+          String(w.problem_description || '').startsWith('Scheduled Preventive Maintenance:');
         return {
           id: e.id,
           asset_id: e.asset_id,
@@ -2007,8 +2229,8 @@ export const supabaseService = {
           category: e.category,
           operational_status: e.operational_status,
           total_failures: eqWos.length,
-          corrective_count: eqWos.filter((w) => w.type === 'corrective').length,
-          preventive_count: eqWos.filter((w) => w.type === 'preventive').length,
+          corrective_count: eqWos.filter((w) => isConfirmed(w) && w.type === 'corrective').length,
+          preventive_count: eqWos.filter((w) => isConfirmed(w) && w.type === 'preventive').length,
           total_downtime_hours: eqWos.reduce((acc, w) => acc + (Number(w.downtime_hours) || 0), 0),
           total_maintenance_cost: eqWos.reduce((acc, w) => acc + (Number(w.total_cost) || 0), 0),
         };
@@ -2697,6 +2919,409 @@ export const supabaseService = {
     } catch {}
   },
 
+  // Content Management: Edit & Delete User-Submitted Content
+  updateMaintenanceReportContent: async (
+    reportId: number,
+    updates: {
+      identified_problem: string;
+      inspection_findings: string;
+      root_cause: string;
+      repair_procedures: string;
+      final_result: string;
+      follow_up_recommendations?: string;
+    },
+    actor: { id: number; email: string; role: string }
+  ): Promise<void> => {
+    const verifiedAdmin = await verifyActiveAdminActor(actor);
+    const { data: existing, error: findErr } = await supabase
+      .from('maintenance_reports')
+      .select('id, work_order_id')
+      .eq('id', reportId)
+      .single();
+    if (findErr || !existing) throw new Error('Maintenance report not found.');
+
+    const updatePayload: Record<string, any> = {
+      identified_problem: updates.identified_problem.trim(),
+      inspection_findings: updates.inspection_findings.trim(),
+      root_cause: updates.root_cause.trim(),
+      repair_procedures: updates.repair_procedures.trim(),
+      final_result: updates.final_result.trim(),
+    };
+    if (updates.follow_up_recommendations !== undefined) {
+      updatePayload.follow_up_recommendations = updates.follow_up_recommendations.trim();
+    }
+
+    const { error } = await supabase
+      .from('maintenance_reports')
+      .update(updatePayload)
+      .eq('id', reportId);
+    if (error) throw error;
+
+    try {
+      await supabase.from('audit_logs').insert({
+        user_id: verifiedAdmin.id,
+        user_email: verifiedAdmin.email,
+        user_role: verifiedAdmin.role,
+        action: 'EDIT_SUBMITTED_CONTENT',
+        entity_type: 'maintenance_reports',
+        entity_id: String(reportId),
+        details_json: JSON.stringify({
+          work_order_id: existing.work_order_id,
+          updated_fields: Object.keys(updatePayload),
+        }),
+        ip_address: 'Browser Client',
+      });
+    } catch {}
+  },
+
+  deleteMaintenanceReport: async (
+    reportId: number,
+    workOrderId: number,
+    actor: { id: number; email: string; role: string }
+  ): Promise<void> => {
+    const verifiedAdmin = await verifyActiveAdminActor(actor);
+    await supabase.from('approvals').delete().eq('report_id', reportId);
+    const { error } = await supabase.from('maintenance_reports').delete().eq('id', reportId);
+    if (error) throw error;
+
+    // Return work order to in_progress if it was waiting on this report
+    try {
+      const { data: wo } = await supabase.from('work_orders').select('status').eq('id', workOrderId).maybeSingle();
+      if (wo && ['completed_pending_review', 'revision_required'].includes(wo.status)) {
+        await supabase
+          .from('work_orders')
+          .update({ status: 'in_progress', updated_at: new Date().toISOString() })
+          .eq('id', workOrderId);
+      }
+    } catch {}
+
+    try {
+      await supabase.from('audit_logs').insert({
+        user_id: verifiedAdmin.id,
+        user_email: verifiedAdmin.email,
+        user_role: verifiedAdmin.role,
+        action: 'DELETE_SUBMITTED_CONTENT',
+        entity_type: 'maintenance_reports',
+        entity_id: String(reportId),
+        details_json: JSON.stringify({ work_order_id: workOrderId }),
+        ip_address: 'Browser Client',
+      });
+    } catch {}
+  },
+
+  updateIssueReportContent: async (
+    reportId: number,
+    updates: {
+      title: string;
+      description: string;
+      category: IssueCategory;
+      severity: IssueSeverity;
+    },
+    actor: { id: number; email: string; role: string }
+  ): Promise<IssueReport> => {
+    const verifiedAdmin = await verifyActiveAdminActor(actor);
+    const cleanTitle = (updates.title || '').trim();
+    const cleanDesc = (updates.description || '').trim();
+    if (cleanTitle.length < 3) throw new Error('Title must be at least 3 characters.');
+    if (cleanDesc.length < 10) throw new Error('Description must be at least 10 characters.');
+
+    const { data: updated, error } = await supabase
+      .from('issue_reports')
+      .update({
+        title: cleanTitle,
+        description: cleanDesc,
+        category: updates.category,
+        severity: updates.severity,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', reportId)
+      .select('*')
+      .single();
+    if (error) throw error;
+
+    try {
+      await supabase.from('audit_logs').insert({
+        user_id: verifiedAdmin.id,
+        user_email: verifiedAdmin.email,
+        user_role: verifiedAdmin.role,
+        action: 'EDIT_ISSUE_REPORT',
+        entity_type: 'issue_reports',
+        entity_id: String(reportId),
+        details_json: JSON.stringify({
+          report_code: updated.report_code,
+          title: cleanTitle,
+          category: updates.category,
+          severity: updates.severity,
+        }),
+        ip_address: 'Browser Client',
+      });
+    } catch {}
+
+    return updated as IssueReport;
+  },
+
+  // System Management: Settings, Categories & Announcements (persisted safely in audit_logs config rows)
+  getSystemConfig: async (): Promise<SystemConfig> => {
+    const { data, error } = await supabase
+      .from('audit_logs')
+      .select('*')
+      .eq('entity_type', INTERNAL_CONFIG_ENTITY)
+      .order('created_at', { ascending: false })
+      .limit(1);
+    if (error || !data || data.length === 0) {
+      return { ...DEFAULT_SYSTEM_CONFIG, categories: { ...DEFAULT_SYSTEM_CONFIG.categories } };
+    }
+    try {
+      const parsed = JSON.parse(data[0].details_json || '{}');
+      return {
+        ...DEFAULT_SYSTEM_CONFIG,
+        ...parsed,
+        categories: {
+          ...DEFAULT_SYSTEM_CONFIG.categories,
+          ...(parsed.categories || {}),
+        },
+        updated_at: parsed.updated_at || data[0].created_at,
+        updated_by: parsed.updated_by || data[0].user_email,
+      };
+    } catch {
+      return { ...DEFAULT_SYSTEM_CONFIG, categories: { ...DEFAULT_SYSTEM_CONFIG.categories } };
+    }
+  },
+
+  saveSystemConfig: async (
+    config: SystemConfig,
+    actor: { id: number; email: string; role: string }
+  ): Promise<SystemConfig> => {
+    await verifyActiveAdminActor(actor);
+    const payload: SystemConfig = {
+      ...DEFAULT_SYSTEM_CONFIG,
+      ...config,
+      site_name: (config.site_name || DEFAULT_SYSTEM_CONFIG.site_name).trim(),
+      facility_location: (config.facility_location || DEFAULT_SYSTEM_CONFIG.facility_location).trim(),
+      support_email: (config.support_email || DEFAULT_SYSTEM_CONFIG.support_email).trim(),
+      default_labor_rate: Math.max(0, Number(config.default_labor_rate) || 0),
+      session_timeout_minutes: Math.max(15, Number(config.session_timeout_minutes) || 60),
+      failed_login_alert_threshold: Math.max(1, Number(config.failed_login_alert_threshold) || 3),
+      categories: {
+        equipment: (config.categories?.equipment || []).map((s) => s.trim()).filter(Boolean),
+        issue_categories: (config.categories?.issue_categories || []).map((s) => s.trim()).filter(Boolean),
+        departments: (config.categories?.departments || []).map((s) => s.trim()).filter(Boolean),
+      },
+      updated_at: new Date().toISOString(),
+      updated_by: actor.email,
+    };
+
+    const { data: existing } = await supabase
+      .from('audit_logs')
+      .select('id')
+      .eq('entity_type', INTERNAL_CONFIG_ENTITY)
+      .limit(1);
+
+    if (existing && existing.length > 0) {
+      const { error } = await supabase
+        .from('audit_logs')
+        .update({
+          user_id: actor.id,
+          user_email: actor.email,
+          user_role: actor.role,
+          details_json: JSON.stringify(payload),
+          created_at: new Date().toISOString(),
+        })
+        .eq('id', existing[0].id);
+      if (error) throw error;
+    } else {
+      const { error } = await supabase.from('audit_logs').insert({
+        user_id: actor.id,
+        user_email: actor.email,
+        user_role: actor.role,
+        action: 'SYSTEM_CONFIG_STORE',
+        entity_type: INTERNAL_CONFIG_ENTITY,
+        entity_id: 'default',
+        details_json: JSON.stringify(payload),
+        ip_address: 'System',
+      });
+      if (error) throw error;
+    }
+
+    try {
+      await supabase.from('audit_logs').insert({
+        user_id: actor.id,
+        user_email: actor.email,
+        user_role: actor.role,
+        action: 'UPDATE_SYSTEM_SETTINGS',
+        entity_type: 'system',
+        entity_id: 'config',
+        details_json: JSON.stringify({
+          site_name: payload.site_name,
+          maintenance_mode: payload.maintenance_mode,
+          failed_login_alert_threshold: payload.failed_login_alert_threshold,
+        }),
+        ip_address: 'Browser Client',
+      });
+    } catch {}
+
+    return payload;
+  },
+
+  getAnnouncements: async (): Promise<SystemAnnouncement[]> => {
+    const { data, error } = await supabase
+      .from('audit_logs')
+      .select('*')
+      .eq('entity_type', INTERNAL_ANNOUNCEMENT_ENTITY)
+      .order('created_at', { ascending: false });
+    if (error || !data) return [];
+    const items: SystemAnnouncement[] = [];
+    for (const row of data) {
+      try {
+        const parsed = JSON.parse(row.details_json || '{}');
+        if (parsed && parsed.title) {
+          items.push({
+            id: String(row.entity_id || row.id),
+            title: parsed.title,
+            message: parsed.message || '',
+            priority: parsed.priority || 'info',
+            audience: parsed.audience || 'all',
+            is_active: Boolean(parsed.is_active),
+            created_by_name: parsed.created_by_name || row.user_email || 'Administrator',
+            created_at: parsed.created_at || row.created_at,
+            updated_at: parsed.updated_at || row.created_at,
+          });
+        }
+      } catch {}
+    }
+    return items;
+  },
+
+  createAnnouncement: async (
+    data: {
+      title: string;
+      message: string;
+      priority: AnnouncementPriority;
+      audience: AnnouncementAudience;
+      is_active?: boolean;
+    },
+    actor: { id: number; email: string; role: string; full_name: string }
+  ): Promise<SystemAnnouncement> => {
+    await verifyActiveAdminActor(actor);
+    const cleanTitle = (data.title || '').trim();
+    const cleanMsg = (data.message || '').trim();
+    if (cleanTitle.length < 3 || cleanMsg.length < 5) {
+      throw new Error('Announcement title and message are required.');
+    }
+    const now = new Date().toISOString();
+    const annId = `ANN-${Date.now()}`;
+    const item: SystemAnnouncement = {
+      id: annId,
+      title: cleanTitle,
+      message: cleanMsg,
+      priority: data.priority || 'info',
+      audience: data.audience || 'all',
+      is_active: data.is_active !== false,
+      created_by_name: actor.full_name || actor.email,
+      created_at: now,
+      updated_at: now,
+    };
+
+    const { error } = await supabase.from('audit_logs').insert({
+      user_id: actor.id,
+      user_email: actor.email,
+      user_role: actor.role,
+      action: 'SYSTEM_ANNOUNCEMENT_STORE',
+      entity_type: INTERNAL_ANNOUNCEMENT_ENTITY,
+      entity_id: annId,
+      details_json: JSON.stringify(item),
+      ip_address: 'System',
+    });
+    if (error) throw error;
+
+    try {
+      await supabase.from('audit_logs').insert({
+        user_id: actor.id,
+        user_email: actor.email,
+        user_role: actor.role,
+        action: 'CREATE_ANNOUNCEMENT',
+        entity_type: 'system',
+        entity_id: annId,
+        details_json: JSON.stringify({ title: item.title, priority: item.priority, audience: item.audience }),
+        ip_address: 'Browser Client',
+      });
+    } catch {}
+
+    return item;
+  },
+
+  updateAnnouncement: async (
+    id: string,
+    updates: Partial<Pick<SystemAnnouncement, 'title' | 'message' | 'priority' | 'audience' | 'is_active'>>,
+    actor: { id: number; email: string; role: string }
+  ): Promise<SystemAnnouncement> => {
+    await verifyActiveAdminActor(actor);
+    const { data: rows, error: findErr } = await supabase
+      .from('audit_logs')
+      .select('*')
+      .eq('entity_type', INTERNAL_ANNOUNCEMENT_ENTITY)
+      .eq('entity_id', id)
+      .limit(1);
+    if (findErr || !rows || rows.length === 0) throw new Error('Announcement not found.');
+
+    const existing = JSON.parse(rows[0].details_json || '{}');
+    const updated: SystemAnnouncement = {
+      ...existing,
+      ...updates,
+      id,
+      title: updates.title !== undefined ? updates.title.trim() : existing.title,
+      message: updates.message !== undefined ? updates.message.trim() : existing.message,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { error } = await supabase
+      .from('audit_logs')
+      .update({ details_json: JSON.stringify(updated) })
+      .eq('id', rows[0].id);
+    if (error) throw error;
+
+    try {
+      await supabase.from('audit_logs').insert({
+        user_id: actor.id,
+        user_email: actor.email,
+        user_role: actor.role,
+        action: 'UPDATE_ANNOUNCEMENT',
+        entity_type: 'system',
+        entity_id: id,
+        details_json: JSON.stringify({ title: updated.title, is_active: updated.is_active }),
+        ip_address: 'Browser Client',
+      });
+    } catch {}
+
+    return updated;
+  },
+
+  deleteAnnouncement: async (
+    id: string,
+    actor: { id: number; email: string; role: string }
+  ): Promise<void> => {
+    await verifyActiveAdminActor(actor);
+    const { error } = await supabase
+      .from('audit_logs')
+      .delete()
+      .eq('entity_type', INTERNAL_ANNOUNCEMENT_ENTITY)
+      .eq('entity_id', id);
+    if (error) throw error;
+
+    try {
+      await supabase.from('audit_logs').insert({
+        user_id: actor.id,
+        user_email: actor.email,
+        user_role: actor.role,
+        action: 'DELETE_ANNOUNCEMENT',
+        entity_type: 'system',
+        entity_id: id,
+        details_json: JSON.stringify({ id }),
+        ip_address: 'Browser Client',
+      });
+    } catch {}
+  },
+
   resetSystemClean: async (): Promise<{ success: boolean; message: string }> => {
     const tablesToClear = [
       'issue_reports',
@@ -2712,13 +3337,20 @@ export const supabaseService = {
       'work_order_parts',
       'work_order_status_history',
       'work_orders',
-      'audit_logs',
     ];
 
     for (const table of tablesToClear) {
       const { error } = await supabase.from(table).delete().gte('id', 0);
       if (error && error.code !== 'PGRST205') throw error;
     }
+
+    // Clear audit logs while preserving persisted system settings and announcements
+    await supabase
+      .from('audit_logs')
+      .delete()
+      .neq('entity_type', INTERNAL_CONFIG_ENTITY)
+      .neq('entity_type', INTERNAL_ANNOUNCEMENT_ENTITY)
+      .gte('id', 0);
 
     // Reset equipment maintenance counters while keeping all registered equipment, user accounts, and inventory intact
     await supabase
@@ -2733,7 +3365,7 @@ export const supabaseService = {
 
     return {
       success: true,
-      message: 'Cleared all work orders, assignments, reports, notifications, and logs. All user accounts and inventories were kept.',
+      message: 'Cleared all work orders, assignments, reports, notifications, and logs. All user accounts, inventories, and system settings were kept.',
     };
   },
 };

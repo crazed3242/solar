@@ -222,12 +222,6 @@ export const SupabaseModal: React.FC<SupabaseModalProps> = ({ isOpen, onClose })
           <span>
             Client connection active via <code className="font-mono text-[#156B3E] dark:text-[#6EE7A8]">@supabase/supabase-js</code>
           </span>
-          <button
-            onClick={onClose}
-            className="px-4 py-1.5 bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#5C5A54] dark:text-[#B4AFA6] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg font-medium transition-colors cursor-pointer"
-          >
-            Close
-          </button>
         </div>
       </div>
     </div>

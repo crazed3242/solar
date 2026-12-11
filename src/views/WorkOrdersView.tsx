@@ -12,7 +12,14 @@ import {
   UserPlus,
   UserMinus,
 } from 'lucide-react';
-import { WorkOrder, isEmployeeRole, isSiteEngineerRole, isDispatcherRole } from '../types';
+import {
+  WorkOrder,
+  isEmployeeRole,
+  isSiteEngineerRole,
+  isDispatcherRole,
+  isMaintenanceTypeConfirmed,
+  getMaintenanceTypeLabel,
+} from '../types';
 import { api } from '../services/api';
 import { formatPHTDate, getStatusBadge, getPriorityBadge } from '../utils/formatters';
 import { useAuth } from '../context/AuthContext';
@@ -20,12 +27,14 @@ import { useAuth } from '../context/AuthContext';
 interface WorkOrdersViewProps {
   onSelectWorkOrder: (woId: number) => void;
   onCreateWorkOrder: () => void;
+  onWorkOrderDeleted?: (woId: number) => void;
   refreshKey?: number;
 }
 
 export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
   onSelectWorkOrder,
   onCreateWorkOrder,
+  onWorkOrderDeleted,
   refreshKey = 0,
 }) => {
   const { currentUser } = useAuth();
@@ -39,6 +48,7 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'table' | 'kanban'>('table');
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [acceptingId, setAcceptingId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -53,11 +63,16 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
       const isUnassigned = statusFilter === 'unassigned';
       const data = await api.getWorkOrders({
         status: statusFilter !== 'all' && !isUnassigned ? statusFilter : undefined,
-        type: typeFilter !== 'all' ? typeFilter : undefined,
         unassigned: isUnassigned ? true : undefined,
         search: search || undefined,
       });
-      setWorkOrders(data);
+      const filteredData = data.filter((wo) => {
+        if (typeFilter === 'all') return true;
+        const confirmed = isMaintenanceTypeConfirmed(wo);
+        if (typeFilter === 'pending') return !confirmed;
+        return confirmed && wo.type === typeFilter;
+      });
+      setWorkOrders(filteredData);
     } catch (err) {
       console.error('Failed to fetch work orders:', err);
     } finally {
@@ -71,14 +86,20 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
 
   const handleDeleteWorkOrder = async (e: React.MouseEvent, wo: WorkOrder) => {
     e.stopPropagation();
+    if (deletingId === wo.id) return;
     setFeedback(null);
+    setDeletingId(wo.id);
     try {
       await api.deleteWorkOrder(wo.id);
+      setWorkOrders((prev) => prev.filter((item) => item.id !== wo.id));
       setConfirmDeleteId(null);
       setFeedback({ type: 'success', message: `Deleted work order ${wo.work_order_code}.` });
+      onWorkOrderDeleted?.(wo.id);
       await fetchWorkOrders();
     } catch (err: any) {
       setFeedback({ type: 'error', message: err.message || 'Failed to delete work order' });
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -146,7 +167,7 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
           </h1>
           <p className="text-sm text-[#5C5A54] dark:text-[#B4AFA6] mt-1">
             {isSiteEngineer
-              ? 'Create, prioritize, and dispatch corrective & preventive work orders to solar field crews.'
+              ? 'Create, prioritize, and dispatch plant maintenance work orders to solar field crews.'
               : isManager
                 ? 'Observe live worker assignments, repair crew collaboration, progress status, and maintenance reviews.'
                 : 'Accept open plant requests, collaborate with fellow workers in group repairs, and track job progress.'}
@@ -219,6 +240,7 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
             className="px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] text-xs focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6] cursor-pointer"
           >
             <option value="all">All Types</option>
+            <option value="pending">Pending Utilities</option>
             <option value="corrective">Corrective</option>
             <option value="preventive">Preventive</option>
           </select>
@@ -320,8 +342,13 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                 return (
                   <tr
                     key={wo.id}
-                    onClick={() => onSelectWorkOrder(wo.id)}
-                    className="hover:bg-[#FAF9F6] dark:hover:bg-[#282623] transition-colors cursor-pointer group"
+                    onClick={() => {
+                      if (deletingId === wo.id || confirmDeleteId === wo.id) return;
+                      onSelectWorkOrder(wo.id);
+                    }}
+                    className={`hover:bg-[#FAF9F6] dark:hover:bg-[#282623] transition-colors cursor-pointer group ${
+                      deletingId === wo.id ? 'opacity-50 pointer-events-none' : ''
+                    }`}
                   >
                     <td className="px-4 py-3.5 font-mono text-[#B45309] dark:text-[#F5B041] font-medium group-hover:underline whitespace-nowrap">
                       {wo.work_order_code}
@@ -329,15 +356,22 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
 
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       <div className="flex items-center gap-2">
-                        <span
-                          className={`px-2 py-0.5 rounded-md text-[11px] font-medium capitalize ${
-                            wo.type === 'corrective'
-                              ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5]'
-                              : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD]'
-                          }`}
-                        >
-                          {wo.type}
-                        </span>
+                        {(() => {
+                          const confirmed = isMaintenanceTypeConfirmed(wo);
+                          return (
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-medium ${
+                                !confirmed
+                                  ? 'bg-[#F3F2EE] dark:bg-[#2A2824] text-[#5C5A54] dark:text-[#B4AFA6] border border-[#DFDDD5] dark:border-[#3A3731]'
+                                  : wo.type === 'corrective'
+                                    ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5]'
+                                    : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD]'
+                              }`}
+                            >
+                              {getMaintenanceTypeLabel(wo)}
+                            </span>
+                          );
+                        })()}
                         <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${priorityBadge.text}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${priorityBadge.dot}`} />
                           {priorityBadge.label}
@@ -426,23 +460,29 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                           (confirmDeleteId === wo.id ? (
                             <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                               <button
+                                type="button"
+                                disabled={deletingId === wo.id}
                                 onClick={(e) => handleDeleteWorkOrder(e, wo)}
-                                className="px-2 py-1 rounded-md bg-[#B42318] hover:bg-[#991B1B] text-white font-medium text-[11px] cursor-pointer"
+                                className="px-2 py-1 rounded-md bg-[#B42318] hover:bg-[#991B1B] disabled:opacity-50 text-white font-medium text-[11px] cursor-pointer"
                               >
-                                Confirm
+                                {deletingId === wo.id ? 'Deleting...' : 'Confirm'}
                               </button>
                               <button
+                                type="button"
+                                disabled={deletingId === wo.id}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setConfirmDeleteId(null);
                                 }}
-                                className="px-2 py-1 rounded-md bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#5C5A54] dark:text-[#B4AFA6] text-[11px] cursor-pointer"
+                                className="px-2 py-1 rounded-md bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] text-[#5C5A54] dark:text-[#B4AFA6] disabled:opacity-50 text-[11px] cursor-pointer"
                               >
                                 No
                               </button>
                             </div>
                           ) : (
                             <button
+                              type="button"
+                              disabled={deletingId === wo.id}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setConfirmDeleteId(wo.id);

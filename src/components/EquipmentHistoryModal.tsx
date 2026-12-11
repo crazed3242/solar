@@ -6,7 +6,7 @@ import {
   Package,
   AlertTriangle
 } from 'lucide-react';
-import { Equipment, WorkOrder } from '../types';
+import { Equipment, WorkOrder, isMaintenanceTypeConfirmed, getMaintenanceTypeLabel } from '../types';
 import { api } from '../services/api';
 import { formatPHTDate, formatCurrency, getEquipmentStatusBadge } from '../utils/formatters';
 
@@ -236,13 +236,20 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
                         <span className="font-mono text-[#191815] dark:text-[#F3F1EB] font-semibold text-xs">
                           {wo.work_order_code}
                         </span>
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-medium uppercase border ${
-                          wo.type === 'corrective'
-                            ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]'
-                            : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD] border-[#C9DDFB] dark:border-[#243D63]'
-                        }`}>
-                          {wo.type}
-                        </span>
+                        {(() => {
+                          const confirmed = isMaintenanceTypeConfirmed(wo);
+                          return (
+                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-medium uppercase border ${
+                              !confirmed
+                                ? 'bg-[#F3F2EE] dark:bg-[#2A2824] text-[#5C5A54] dark:text-[#B4AFA6] border-[#DFDDD5] dark:border-[#3A3731]'
+                                : wo.type === 'corrective'
+                                  ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]'
+                                  : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD] border-[#C9DDFB] dark:border-[#243D63]'
+                            }`}>
+                              {getMaintenanceTypeLabel(wo)}
+                            </span>
+                          );
+                        })()}
                         <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-[#F3F2EE] dark:bg-[#191815] text-[#5C5A54] dark:text-[#B4AFA6] border border-[#E6E4DD] dark:border-[#302E2A] uppercase">
                           {wo.status}
                         </span>
@@ -313,16 +320,6 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
               </div>
             </div>
           )}
-        </div>
-
-        {/* Footer */}
-        <div className="px-6 py-3.5 bg-[#FAF9F6] dark:bg-[#1D1C19] border-t border-[#EFECE6] dark:border-[#2A2824] flex items-center justify-end">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 rounded-lg bg-white dark:bg-[#22211E] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27] text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs border border-[#DFDDD5] dark:border-[#3A3731] cursor-pointer transition-colors"
-          >
-            Close History
-          </button>
         </div>
       </div>
     </div>

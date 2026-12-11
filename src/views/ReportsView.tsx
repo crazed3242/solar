@@ -5,6 +5,11 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { api } from '../services/api';
+import {
+  OPERATIONAL_IMPACT_OPTIONS,
+  isMaintenanceTypeConfirmed,
+  getMaintenanceTypeLabel,
+} from '../types';
 import { exportReportToPDF, exportReportToExcel } from '../utils/exportUtils';
 import { formatCurrency, formatPHTDate, formatPHTDateTime, getPHTDateString } from '../utils/formatters';
 import { useAuth } from '../context/AuthContext';
@@ -25,12 +30,13 @@ export const ReportsView: React.FC = () => {
     { id: 'pm_compliance', name: '4. Preventive Maintenance Compliance Report', desc: 'Scheduled vs completed inspections, compliance rate, and findings' },
     { id: 'repair_history', name: '5. Equipment Repair History Report', desc: 'Chronological repair log for all solar power plant assets' },
     { id: 'failure_frequency', name: '6. Equipment Failure Frequency Report', desc: 'MTBF, breakdown count, and recurring failure hotspots' },
-    { id: 'downtime_report', name: '7. Equipment Downtime Report', desc: 'Total outage hours and generation loss per plant section' },
+    { id: 'downtime_report', name: '7. Equipment Downtime Report', desc: 'Total outage hours and failure counts across plant assets' },
     { id: 'parts_consumption', name: '8. Spare Parts Consumption Report', desc: 'Materials used in work orders, stock usage rate, and part expenditures' },
     { id: 'maintenance_cost', name: '9. Maintenance Cost Report (Labor + Parts)', desc: 'Total financial breakdown of technician labor hours and replacement parts' },
     { id: 'overdue_maint', name: '10. Overdue Maintenance Report', desc: 'Preventive tasks and corrective repairs past target due dates' },
     { id: 'wo_status_summary', name: '11. Work Order Status Lifecycle Report', desc: 'Pipeline distribution from open to completed and approved' },
     { id: 'audit_trail', name: '12. System Audit Trail & Accountability Report', desc: 'Authorized status transitions, part deductions, and admin sign-offs' },
+    { id: 'operational_impact_summary', name: '13. Operational Impact Summary Report', desc: 'Work orders, downtime hours, and maintenance cost grouped by impact level' },
   ];
 
   const fetchAllData = async () => {
@@ -103,6 +109,7 @@ export const ReportsView: React.FC = () => {
             { header: 'Equipment', dataKey: 'equipment_name' },
             { header: 'Section', dataKey: 'plant_section' },
             { header: 'Priority', dataKey: 'priority' },
+            { header: 'Operational Impact', dataKey: 'operational_impact_fmt' },
             { header: 'Technician', dataKey: 'technician_name' },
             { header: 'Root Cause', dataKey: 'root_cause_confirmed' },
             { header: 'Downtime (hrs)', dataKey: 'downtime_hours' },
@@ -110,9 +117,10 @@ export const ReportsView: React.FC = () => {
             { header: 'Status', dataKey: 'status' },
           ],
           rows: workOrders
-            .filter((w) => w.type === 'corrective')
+            .filter((w) => isMaintenanceTypeConfirmed(w) && w.type === 'corrective')
             .map((w) => ({
               ...w,
+              operational_impact_fmt: w.operational_impact || 'Unspecified',
               technician_name: w.technician_name || 'Unassigned',
               root_cause_confirmed: w.root_cause_confirmed || 'Investigation ongoing',
               total_cost_formatted: formatCurrency(w.total_cost || 0),
@@ -133,7 +141,7 @@ export const ReportsView: React.FC = () => {
             { header: 'Status', dataKey: 'status' },
           ],
           rows: workOrders
-            .filter((w) => w.type === 'preventive')
+            .filter((w) => isMaintenanceTypeConfirmed(w) && w.type === 'preventive')
             .map((w) => ({
               ...w,
               technician_name: w.technician_name || 'Unassigned',
@@ -149,7 +157,7 @@ export const ReportsView: React.FC = () => {
             { header: 'Work Order', dataKey: 'work_order_code' },
             { header: 'Equipment', dataKey: 'equipment_name' },
             { header: 'Asset ID', dataKey: 'asset_id' },
-            { header: 'Type', dataKey: 'type' },
+            { header: 'Type', dataKey: 'type_label' },
             { header: 'Technician', dataKey: 'technician_name' },
             { header: 'Date', dataKey: 'created_at_fmt' },
             { header: 'Total Cost', dataKey: 'total_cost_fmt' },
@@ -157,6 +165,7 @@ export const ReportsView: React.FC = () => {
           ],
           rows: workOrders.map((w) => ({
             ...w,
+            type_label: getMaintenanceTypeLabel(w),
             created_at_fmt: formatPHTDate(w.created_at),
             total_cost_fmt: formatCurrency(w.total_cost || 0),
             technician_name: w.technician_name || 'Unassigned',
@@ -183,7 +192,7 @@ export const ReportsView: React.FC = () => {
 
       case 'downtime_report':
         return {
-          title: 'Solar Equipment Downtime & Generation Outage Report',
+          title: 'Solar Equipment Downtime & Outage Hours Report',
           columns: [
             { header: 'Asset ID', dataKey: 'asset_id' },
             { header: 'Equipment Name', dataKey: 'name' },
@@ -219,7 +228,7 @@ export const ReportsView: React.FC = () => {
           title: 'Maintenance Cost Report (Labor Hours + Spare Parts)',
           columns: [
             { header: 'Work Order Code', dataKey: 'work_order_code' },
-            { header: 'Type', dataKey: 'type' },
+            { header: 'Type', dataKey: 'type_label' },
             { header: 'Equipment', dataKey: 'equipment_name' },
             { header: 'Technician', dataKey: 'technician_name' },
             { header: 'Labor Hours', dataKey: 'labor_hours' },
@@ -229,6 +238,7 @@ export const ReportsView: React.FC = () => {
           ],
           rows: workOrders.map((w) => ({
             ...w,
+            type_label: getMaintenanceTypeLabel(w),
             labor_cost_fmt: formatCurrency(w.labor_cost || 0),
             parts_cost_fmt: formatCurrency(w.parts_cost || 0),
             total_cost_fmt: formatCurrency(w.total_cost || 0),
@@ -261,8 +271,9 @@ export const ReportsView: React.FC = () => {
           title: 'Work Order Status Lifecycle Distribution Report',
           columns: [
             { header: 'Work Order', dataKey: 'work_order_code' },
-            { header: 'Type', dataKey: 'type' },
+            { header: 'Type', dataKey: 'type_label' },
             { header: 'Priority', dataKey: 'priority' },
+            { header: 'Operational Impact', dataKey: 'operational_impact_fmt' },
             { header: 'Equipment', dataKey: 'equipment_name' },
             { header: 'Technician', dataKey: 'technician_name' },
             { header: 'Created Date', dataKey: 'created_at_fmt' },
@@ -270,10 +281,67 @@ export const ReportsView: React.FC = () => {
           ],
           rows: workOrders.map((w) => ({
             ...w,
+            type_label: getMaintenanceTypeLabel(w),
+            operational_impact_fmt: w.operational_impact || 'Unspecified',
             created_at_fmt: formatPHTDate(w.created_at),
             technician_name: w.technician_name || 'Unassigned',
           })),
         };
+
+      case 'operational_impact_summary': {
+        const standardSet = new Set<string>(OPERATIONAL_IMPACT_OPTIONS);
+        const totalCount = workOrders.length;
+        const groupedRows = OPERATIONAL_IMPACT_OPTIONS.map((level) => {
+          const matched = workOrders.filter((w) => w.operational_impact === level);
+          const corrective = matched.filter((w) => isMaintenanceTypeConfirmed(w) && w.type === 'corrective').length;
+          const preventive = matched.filter((w) => isMaintenanceTypeConfirmed(w) && w.type === 'preventive').length;
+          const pending = matched.filter((w) => !isMaintenanceTypeConfirmed(w)).length;
+          const downtime = matched.reduce((acc, w) => acc + (Number(w.downtime_hours) || 0), 0);
+          const cost = matched.reduce((acc, w) => acc + (Number(w.total_cost) || 0), 0);
+          const share = totalCount > 0 ? `${Math.round((matched.length / totalCount) * 100)}%` : '0%';
+          return {
+            impact_level: level,
+            work_order_count: matched.length,
+            share_pct: share,
+            corrective_count: corrective,
+            preventive_count: preventive,
+            pending_count: pending,
+            downtime_hours: Number(downtime.toFixed(1)),
+            total_cost_fmt: formatCurrency(cost),
+          };
+        });
+
+        const legacyOrOther = workOrders.filter((w) => !w.operational_impact || !standardSet.has(w.operational_impact));
+        if (legacyOrOther.length > 0) {
+          const downtime = legacyOrOther.reduce((acc, w) => acc + (Number(w.downtime_hours) || 0), 0);
+          const cost = legacyOrOther.reduce((acc, w) => acc + (Number(w.total_cost) || 0), 0);
+          groupedRows.push({
+            impact_level: 'Other / Unspecified' as any,
+            work_order_count: legacyOrOther.length,
+            share_pct: totalCount > 0 ? `${Math.round((legacyOrOther.length / totalCount) * 100)}%` : '0%',
+            corrective_count: legacyOrOther.filter((w) => isMaintenanceTypeConfirmed(w) && w.type === 'corrective').length,
+            preventive_count: legacyOrOther.filter((w) => isMaintenanceTypeConfirmed(w) && w.type === 'preventive').length,
+            pending_count: legacyOrOther.filter((w) => !isMaintenanceTypeConfirmed(w)).length,
+            downtime_hours: Number(downtime.toFixed(1)),
+            total_cost_fmt: formatCurrency(cost),
+          });
+        }
+
+        return {
+          title: 'Work Orders by Operational Impact Summary Report',
+          columns: [
+            { header: 'Operational Impact Level', dataKey: 'impact_level' },
+            { header: 'Work Orders', dataKey: 'work_order_count' },
+            { header: 'Share', dataKey: 'share_pct' },
+            { header: 'Corrective', dataKey: 'corrective_count' },
+            { header: 'Preventive', dataKey: 'preventive_count' },
+            { header: 'Pending Type', dataKey: 'pending_count' },
+            { header: 'Total Downtime (hrs)', dataKey: 'downtime_hours' },
+            { header: 'Total Maintenance Cost', dataKey: 'total_cost_fmt' },
+          ],
+          rows: groupedRows,
+        };
+      }
 
       case 'audit_trail':
       default:

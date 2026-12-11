@@ -83,14 +83,23 @@ apiRouter.post('/auth/login', async (req: Request, res: Response) => {
   }
 
   if (!user) {
+    try {
+      await logAudit(null, identifier, 'anonymous', 'FAILED_LOGIN', 'security', null, { identifier, reason: 'Account not found' }, req);
+    } catch {}
     return res.status(401).json({ error: 'Invalid username or password' });
   }
 
   if (user.status === 'pending') {
+    try {
+      await logAudit(user.id, user.email, user.role, 'UNAUTHORIZED_ACCESS', 'security', String(user.id), { identifier, reason: 'Login attempted on pending account' }, req);
+    } catch {}
     return res.status(403).json({ error: 'Your account is pending Administrator approval. You can sign in once an Admin approves your account.' });
   }
 
   if (user.status !== 'active') {
+    try {
+      await logAudit(user.id, user.email, user.role, 'UNAUTHORIZED_ACCESS', 'security', String(user.id), { identifier, reason: 'Login attempted on deactivated account' }, req);
+    } catch {}
     return res.status(403).json({ error: 'Account is deactivated. Contact Administrator.' });
   }
 
@@ -99,6 +108,9 @@ apiRouter.post('/auth/login', async (req: Request, res: Response) => {
     ? bcrypt.compareSync(password, user.password_hash)
     : Boolean(user.password_hash) && user.password_hash === password;
   if (!valid) {
+    try {
+      await logAudit(user.id, user.email, user.role, 'FAILED_LOGIN', 'security', String(user.id), { identifier, reason: 'Invalid password' }, req);
+    } catch {}
     return res.status(401).json({ error: 'Invalid username or password' });
   }
 
@@ -109,7 +121,10 @@ apiRouter.post('/auth/login', async (req: Request, res: Response) => {
 });
 
 // Public self-registration is disabled — only Administrators can create accounts
-apiRouter.post('/auth/register', async (_req: Request, res: Response) => {
+apiRouter.post('/auth/register', async (req: Request, res: Response) => {
+  try {
+    await logAudit(null, String(req.body?.email || 'anonymous'), 'anonymous', 'UNAUTHORIZED_ACCESS', 'security', null, { reason: 'Blocked public self-registration attempt' }, req);
+  } catch {}
   return res.status(403).json({
     error: 'Public self-registration is disabled. Accounts can only be created by a System Administrator.',
   });
@@ -475,11 +490,18 @@ apiRouter.post('/work-orders', async (req: Request, res: Response) => {
     scheduled_date, due_date, instructions, created_by_id
   } = req.body;
 
-  if (!type || !equipment_id || !problem_description || !plant_section || !created_by_id) {
+  if (!equipment_id || !problem_description || !plant_section || !created_by_id) {
     return res.status(400).json({ error: 'Required work order fields are missing' });
   }
 
-  // ACID Transaction to generate code, insert WO, create assignment, update equipment status if corrective, log history
+  const initialDbType =
+    type === 'preventive' || type === 'corrective'
+      ? type
+      : String(operational_impact || '').includes('No Power Impact')
+        ? 'preventive'
+        : 'corrective';
+
+  // ACID Transaction to generate code, insert WO, create assignment, update equipment status if needed, log history
   const createTx = db.transaction(async () => {
     const equip = await db.prepare('SELECT id, operational_status FROM equipment WHERE id = ?').get(equipment_id) as any;
     if (!equip) {
@@ -504,7 +526,7 @@ apiRouter.post('/work-orders', async (req: Request, res: Response) => {
         status, scheduled_date, due_date, instructions
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      workOrderCode, type, equipment_id, problem_description, operational_impact || '',
+      workOrderCode, initialDbType, equipment_id, problem_description, operational_impact || '',
       plant_section, location || '', assigned_technician_id || null, created_by_id,
       priority || 'medium', initialStatus, scheduled_date || null, due_date || null,
       instructions || ''
@@ -531,18 +553,21 @@ apiRouter.post('/work-orders', async (req: Request, res: Response) => {
       `).run(
         assigned_technician_id,
         `New Assignment: ${workOrderCode}`,
-        `You have been assigned to ${type.toUpperCase()} work order: ${problem_description.substring(0, 80)}...`,
+        `You have been assigned to work order ${workOrderCode}: ${problem_description.substring(0, 80)}...`,
         woId,
         equipment_id
       );
     }
 
-    // If corrective maintenance, mark equipment as 'under_maintenance' or 'faulty'
-    if (type === 'corrective') {
+    // Mark equipment as 'under_maintenance' if operational impact indicates a fault or shutdown
+    if (
+      String(operational_impact || '').includes('Shutdown') ||
+      String(operational_impact || '').includes('Fault') ||
+      type === 'corrective'
+    ) {
       await db.prepare(`
         UPDATE equipment
         SET operational_status = 'under_maintenance',
-            failure_count = failure_count + 1,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `).run(equipment_id);
@@ -891,6 +916,7 @@ apiRouter.post('/work-orders/:id/submit-report', async (req: Request, res: Respo
     downtime_hours,
     defects_discovered,
     follow_up_recommendations,
+    maintenance_type,
     parts_used, // Array of { part_id, quantity_used }
     checklists, // Array of { item_key, item_label, expected_condition, recorded_value, status, notes }
     attachments // Array of { file_name, file_type, file_category, file_data, file_size }
@@ -904,6 +930,7 @@ apiRouter.post('/work-orders/:id/submit-report', async (req: Request, res: Respo
   const submitTx = db.transaction(async () => {
     const wo = await db.prepare('SELECT * FROM work_orders WHERE id = ?').get(id) as any;
     if (!wo) throw new Error('Work order not found');
+    const existingReportRow = await db.prepare('SELECT id FROM maintenance_reports WHERE work_order_id = ?').get(id) as any;
 
     // 1. Insert or replace maintenance report
     await db.prepare(`
@@ -1023,18 +1050,33 @@ apiRouter.post('/work-orders/:id/submit-report', async (req: Request, res: Respo
       }
     }
 
-    // 5. Calculate Costs (Labor rate standard: $50/hour) without double-counting labor on resubmission
-    const laborRate = 50.0;
+    // 5. Calculate Costs using configured standard labor rate (default: $50/hour) without double-counting labor on resubmission
+    let laborRate = 50.0;
+    try {
+      const cfgRow = await db.prepare("SELECT details_json FROM audit_logs WHERE entity_type = '__system_config' ORDER BY created_at DESC LIMIT 1").get() as any;
+      if (cfgRow?.details_json) {
+        const parsedCfg = JSON.parse(cfgRow.details_json);
+        if (typeof parsedCfg.default_labor_rate === 'number' && parsedCfg.default_labor_rate >= 0) {
+          laborRate = parsedCfg.default_labor_rate;
+        }
+      }
+    } catch {}
     const safeLaborHours = Math.max(0, Number(total_labor_hours) || 0);
     const safeDowntimeHours = Math.max(0, Number(downtime_hours) || 0);
     const laborCost = safeLaborHours * laborRate;
     const updatedPartsCost = Number(wo.parts_cost || 0) + partsTotalCost;
     const updatedTotalCost = laborCost + updatedPartsCost;
 
-    // 6. Update Work Order: Status -> completed_pending_review
+    // 6. Update Work Order: Type (classified by utilities) & Status -> completed_pending_review
+    const confirmedType =
+      maintenance_type === 'preventive' || maintenance_type === 'corrective'
+        ? maintenance_type
+        : wo.type || 'corrective';
+
     await db.prepare(`
       UPDATE work_orders
-      SET status = 'completed_pending_review',
+      SET type = ?,
+          status = 'completed_pending_review',
           actual_completion = CURRENT_TIMESTAMP,
           labor_hours = ?,
           labor_cost = ?,
@@ -1047,6 +1089,7 @@ apiRouter.post('/work-orders/:id/submit-report', async (req: Request, res: Respo
           updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `).run(
+      confirmedType,
       safeLaborHours,
       laborCost,
       updatedPartsCost,
@@ -1058,20 +1101,52 @@ apiRouter.post('/work-orders/:id/submit-report', async (req: Request, res: Respo
       id
     );
 
+    if (wo.equipment_id) {
+      if (!existingReportRow && confirmedType === 'corrective') {
+        await db.prepare(`
+          UPDATE equipment
+          SET failure_count = failure_count + 1,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `).run(wo.equipment_id);
+      } else if (existingReportRow && wo.type !== confirmedType) {
+        if (confirmedType === 'corrective') {
+          await db.prepare(`
+            UPDATE equipment
+            SET failure_count = failure_count + 1,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+          `).run(wo.equipment_id);
+        } else {
+          await db.prepare(`
+            UPDATE equipment
+            SET failure_count = CASE WHEN failure_count > 0 THEN failure_count - 1 ELSE 0 END,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+          `).run(wo.equipment_id);
+        }
+      }
+    }
+
     // 7. Status History
     await db.prepare(`
       INSERT INTO work_order_status_history (work_order_id, from_status, to_status, changed_by_id, notes)
-      VALUES (?, ?, 'completed_pending_review', ?, 'Technician completed repair and submitted report for Admin approval')
-    `).run(id, wo.status, technician_id);
+      VALUES (?, ?, 'completed_pending_review', ?, ?)
+    `).run(
+      id,
+      wo.status,
+      technician_id,
+      `Utilities completed job (${confirmedType === 'preventive' ? 'Preventive' : 'Corrective'}) and submitted report for review`
+    );
 
-    // 8. Notify Admins
-    const admins = await db.prepare("SELECT id FROM users WHERE role = 'admin'").all() as any[];
-    for (const adm of admins) {
+    // 8. Notify active Managers & Admins
+    const reviewers = await db.prepare("SELECT id FROM users WHERE role IN ('manager', 'admin') AND status = 'active'").all() as any[];
+    for (const rev of reviewers) {
       await db.prepare(`
         INSERT INTO notifications (user_id, title, message, type, work_order_id, equipment_id)
         VALUES (?, ?, ?, 'review', ?, ?)
       `).run(
-        adm.id,
+        rev.id,
         `Report Submitted for Review: ${wo.work_order_code}`,
         `Technician submitted completion report for ${wo.work_order_code}. Review and approval required.`,
         id,
@@ -1247,7 +1322,7 @@ apiRouter.get('/daily-activity', async (req: Request, res: Response) => {
       mr.id as report_id, mr.work_date, mr.start_time, mr.end_time, mr.total_labor_hours,
       mr.identified_problem, mr.inspection_findings, mr.root_cause, mr.repair_procedures,
       mr.actions_performed, mr.final_result, mr.equipment_restored, mr.restoration_time,
-      mr.submitted_at,
+      mr.follow_up_recommendations, mr.submitted_at,
       wo.id as work_order_id, wo.work_order_code, wo.type as maintenance_type, wo.status as work_order_status,
       wo.priority, wo.operational_impact, wo.plant_section, wo.location,
       u.id as technician_id, u.full_name as technician_name, u.employee_id as technician_employee_id,
@@ -1497,7 +1572,7 @@ apiRouter.post('/schedules/generate-work-orders', async (req: Request, res: Resp
           work_order_code, type, equipment_id, problem_description, operational_impact,
           plant_section, location, assigned_technician_id, created_by_id, priority,
           status, scheduled_date, due_date, instructions
-        ) VALUES (?, 'preventive', ?, ?, 'Scheduled preventive inspection', ?, ?, ?, ?, 'medium', 'assigned', ?, ?, ?)
+        ) VALUES (?, 'preventive', ?, ?, 'No Power Impact (Routine / Preventive)', ?, ?, ?, ?, 'medium', 'assigned', ?, ?, ?)
       `).run(
         workOrderCode, sched.equipment_id,
         `Scheduled Preventive Maintenance: ${sched.title}`,
@@ -1571,7 +1646,7 @@ apiRouter.post('/notifications/mark-all-read', async (req: Request, res: Respons
 // --------------------------------------------------------------------------
 apiRouter.get('/audit-logs', async (req: Request, res: Response) => {
   const { entityType, action, limit = 100 } = req.query;
-  let query = 'SELECT * FROM audit_logs WHERE 1=1';
+  let query = "SELECT * FROM audit_logs WHERE entity_type NOT IN ('__system_config', '__system_announcement')";
   const params: any[] = [];
 
   if (entityType && entityType !== 'all') {
@@ -1592,16 +1667,16 @@ apiRouter.get('/audit-logs', async (req: Request, res: Response) => {
 
 apiRouter.delete('/audit-logs/:id', async (req: Request, res: Response) => {
   const { id } = req.params;
-  await db.prepare('DELETE FROM audit_logs WHERE id = ?').run(id);
+  await db.prepare("DELETE FROM audit_logs WHERE id = ? AND entity_type NOT IN ('__system_config', '__system_announcement')").run(id);
   res.json({ success: true });
 });
 
 apiRouter.delete('/audit-logs', async (req: Request, res: Response) => {
   const { action } = req.query;
   if (action && action !== 'all') {
-    await db.prepare('DELETE FROM audit_logs WHERE action LIKE ?').run(`%${action}%`);
+    await db.prepare("DELETE FROM audit_logs WHERE entity_type NOT IN ('__system_config', '__system_announcement') AND action LIKE ?").run(`%${action}%`);
   } else {
-    await db.prepare('DELETE FROM audit_logs').run();
+    await db.prepare("DELETE FROM audit_logs WHERE entity_type NOT IN ('__system_config', '__system_announcement')").run();
   }
   res.json({ success: true });
 });
@@ -1643,12 +1718,12 @@ apiRouter.get('/reports/data', async (req: Request, res: Response) => {
     GROUP BY u.id
   `).all();
 
-  // Equipment failure frequency
+  // Equipment failure frequency (counts only utilities-confirmed or scheduled-PM maintenance types)
   const equipFailures = await db.prepare(`
     SELECT e.id, e.asset_id, e.name, e.category, e.operational_status,
            COUNT(wo.id) as total_failures,
-           SUM(CASE WHEN wo.type = 'corrective' THEN 1 ELSE 0 END) as corrective_count,
-           SUM(CASE WHEN wo.type = 'preventive' THEN 1 ELSE 0 END) as preventive_count,
+           SUM(CASE WHEN wo.type = 'corrective' AND (wo.status IN ('completed_pending_review', 'revision_required', 'approved', 'closed') OR wo.problem_description LIKE 'Scheduled Preventive Maintenance:%') THEN 1 ELSE 0 END) as corrective_count,
+           SUM(CASE WHEN wo.type = 'preventive' AND (wo.status IN ('completed_pending_review', 'revision_required', 'approved', 'closed') OR wo.problem_description LIKE 'Scheduled Preventive Maintenance:%') THEN 1 ELSE 0 END) as preventive_count,
            COALESCE(SUM(wo.downtime_hours), 0) as total_downtime_hours,
            COALESCE(SUM(wo.total_cost), 0) as total_maintenance_cost
     FROM equipment e
@@ -1699,6 +1774,7 @@ apiRouter.post('/acid-tests/run', async (req: Request, res: Response) => {
   // TEST 1: ATOMICITY TEST (Rollback on failure)
   try {
     const targetPart = await db.prepare('SELECT id, name, quantity_on_hand FROM parts_inventory WHERE quantity_on_hand > 0 LIMIT 1').get() as any;
+    if (!targetPart) throw new Error('No stocked spare part found for Atomicity test');
     const initialQty = targetPart.quantity_on_hand;
 
     let transactionAborted = false;
@@ -1776,6 +1852,7 @@ apiRouter.post('/acid-tests/run', async (req: Request, res: Response) => {
   // TEST 3: ISOLATION TEST (Immediate Serialized Execution & Concurrency)
   try {
     const testPart = await db.prepare('SELECT id, name, quantity_on_hand FROM parts_inventory WHERE quantity_on_hand >= 5 LIMIT 1').get() as any;
+    if (!testPart) throw new Error('No spare part with >= 5 units in stock found for Isolation test');
     const startStock = testPart.quantity_on_hand;
 
     // Simulate two concurrent issuing transactions on the same stock item
@@ -2088,3 +2165,211 @@ apiRouter.delete('/issue-reports/:id', async (req: Request, res: Response) => {
     res.status(400).json({ error: err?.message || 'Failed to delete issue report' });
   }
 });
+
+// --------------------------------------------------------------------------
+// 16. CONTENT MODERATION & SYSTEM MANAGEMENT (ADMIN)
+// --------------------------------------------------------------------------
+async function verifyExpressAdminActor(actor: any): Promise<{ id: number; email: string; role: string; full_name: string } | null> {
+  if (!actor?.id) return null;
+  const user = await db.prepare('SELECT id, email, role, status, full_name FROM users WHERE id = ?').get(actor.id) as any;
+  if (!user || user.role !== 'admin' || user.status !== 'active') return null;
+  return user;
+}
+
+apiRouter.patch('/maintenance-reports/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { identified_problem, inspection_findings, root_cause, repair_procedures, final_result, follow_up_recommendations, actor } = req.body;
+    const verifiedAdmin = await verifyExpressAdminActor(actor);
+    if (!verifiedAdmin) {
+      return res.status(403).json({ error: 'Only active System Administrators can edit submitted maintenance reports.' });
+    }
+    const existing = await db.prepare('SELECT follow_up_recommendations FROM maintenance_reports WHERE id = ?').get(id) as any;
+    if (!existing) {
+      return res.status(404).json({ error: 'Maintenance report not found' });
+    }
+    const nextFollowUp =
+      follow_up_recommendations !== undefined
+        ? String(follow_up_recommendations).trim()
+        : (existing.follow_up_recommendations || '');
+    await db.prepare(`
+      UPDATE maintenance_reports
+      SET identified_problem = ?, inspection_findings = ?, root_cause = ?, repair_procedures = ?, final_result = ?, follow_up_recommendations = ?
+      WHERE id = ?
+    `).run(
+      String(identified_problem || '').trim(),
+      String(inspection_findings || '').trim(),
+      String(root_cause || '').trim(),
+      String(repair_procedures || '').trim(),
+      String(final_result || '').trim(),
+      nextFollowUp,
+      id
+    );
+    await logAudit(verifiedAdmin.id, verifiedAdmin.email, verifiedAdmin.role, 'EDIT_SUBMITTED_CONTENT', 'maintenance_reports', id, { id }, req);
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Failed to update maintenance report' });
+  }
+});
+
+apiRouter.delete('/maintenance-reports/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const verifiedAdmin = await verifyExpressAdminActor(req.body?.actor);
+    if (!verifiedAdmin) {
+      return res.status(403).json({ error: 'Only active System Administrators can delete submitted maintenance reports.' });
+    }
+    const report = await db.prepare('SELECT id, work_order_id FROM maintenance_reports WHERE id = ?').get(id) as any;
+    await db.prepare('DELETE FROM approvals WHERE report_id = ?').run(id);
+    await db.prepare('DELETE FROM maintenance_reports WHERE id = ?').run(id);
+    if (report?.work_order_id) {
+      await db.prepare("UPDATE work_orders SET status = 'in_progress', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('completed_pending_review', 'revision_required')").run(report.work_order_id);
+    }
+    await logAudit(verifiedAdmin.id, verifiedAdmin.email, verifiedAdmin.role, 'DELETE_SUBMITTED_CONTENT', 'maintenance_reports', id, { work_order_id: report?.work_order_id }, req);
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Failed to delete maintenance report' });
+  }
+});
+
+apiRouter.patch('/issue-reports/:id/content', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { title, description, category, severity, actor } = req.body;
+    const verifiedAdmin = await verifyExpressAdminActor(actor);
+    if (!verifiedAdmin) {
+      return res.status(403).json({ error: 'Only active System Administrators can edit issue reports.' });
+    }
+    const cleanTitle = String(title || '').trim();
+    const cleanDesc = String(description || '').trim();
+    if (cleanTitle.length < 3 || cleanDesc.length < 10) {
+      return res.status(400).json({ error: 'Title (min 3 chars) and description (min 10 chars) are required.' });
+    }
+    await db.prepare(`
+      UPDATE issue_reports
+      SET title = ?, description = ?, category = ?, severity = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(cleanTitle, cleanDesc, category, severity, id);
+    await logAudit(verifiedAdmin.id, verifiedAdmin.email, verifiedAdmin.role, 'EDIT_ISSUE_REPORT', 'issue_reports', id, { title: cleanTitle, category, severity }, req);
+    const updated = await db.prepare('SELECT * FROM issue_reports WHERE id = ?').get(id);
+    res.json(updated);
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Failed to update issue report content' });
+  }
+});
+
+apiRouter.get('/system/config', async (_req: Request, res: Response) => {
+  try {
+    const row = await db.prepare("SELECT * FROM audit_logs WHERE entity_type = '__system_config' ORDER BY created_at DESC LIMIT 1").get() as any;
+    if (!row) return res.json(null);
+    res.json(JSON.parse(row.details_json || 'null'));
+  } catch {
+    res.json(null);
+  }
+});
+
+apiRouter.put('/system/config', async (req: Request, res: Response) => {
+  try {
+    const { config, actor } = req.body;
+    const verifiedAdmin = await verifyExpressAdminActor(actor);
+    if (!verifiedAdmin) {
+      return res.status(403).json({ error: 'Only active System Administrators can update system settings.' });
+    }
+    const payload = { ...config, updated_at: new Date().toISOString(), updated_by: verifiedAdmin.email };
+    await db.prepare("DELETE FROM audit_logs WHERE entity_type = '__system_config'").run();
+    await db.prepare(`
+      INSERT INTO audit_logs (user_id, user_email, user_role, action, entity_type, entity_id, details_json, ip_address, created_at)
+      VALUES (?, ?, ?, 'SYSTEM_CONFIG_STORE', '__system_config', 'default', ?, 'System', datetime('now'))
+    `).run(verifiedAdmin.id, verifiedAdmin.email, verifiedAdmin.role, JSON.stringify(payload));
+    await logAudit(verifiedAdmin.id, verifiedAdmin.email, verifiedAdmin.role, 'UPDATE_SYSTEM_SETTINGS', 'system', 'config', { site_name: payload.site_name }, req);
+    res.json(payload);
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Failed to save system config' });
+  }
+});
+
+apiRouter.get('/system/announcements', async (_req: Request, res: Response) => {
+  try {
+    const rows = await db.prepare("SELECT * FROM audit_logs WHERE entity_type = '__system_announcement' ORDER BY created_at DESC").all() as any[];
+    const items = rows.map((r) => {
+      try {
+        return JSON.parse(r.details_json || '{}');
+      } catch {
+        return null;
+      }
+    }).filter((x) => x && x.title);
+    res.json(items);
+  } catch {
+    res.json([]);
+  }
+});
+
+apiRouter.post('/system/announcements', async (req: Request, res: Response) => {
+  try {
+    const { announcement, actor } = req.body;
+    const verifiedAdmin = await verifyExpressAdminActor(actor);
+    if (!verifiedAdmin) {
+      return res.status(403).json({ error: 'Only active System Administrators can publish announcements.' });
+    }
+    const now = new Date().toISOString();
+    const id = `ANN-${Date.now()}`;
+    const item = {
+      id,
+      title: String(announcement?.title || '').trim(),
+      message: String(announcement?.message || '').trim(),
+      priority: announcement?.priority || 'info',
+      audience: announcement?.audience || 'all',
+      is_active: announcement?.is_active !== false,
+      created_by_name: verifiedAdmin.full_name || verifiedAdmin.email,
+      created_at: now,
+      updated_at: now,
+    };
+    if (item.title.length < 3 || item.message.length < 5) {
+      return res.status(400).json({ error: 'Announcement title and message are required.' });
+    }
+    await db.prepare(`
+      INSERT INTO audit_logs (user_id, user_email, user_role, action, entity_type, entity_id, details_json, ip_address, created_at)
+      VALUES (?, ?, ?, 'SYSTEM_ANNOUNCEMENT_STORE', '__system_announcement', ?, ?, 'System', datetime('now'))
+    `).run(verifiedAdmin.id, verifiedAdmin.email, verifiedAdmin.role, id, JSON.stringify(item));
+    await logAudit(verifiedAdmin.id, verifiedAdmin.email, verifiedAdmin.role, 'CREATE_ANNOUNCEMENT', 'system', id, { title: item.title, priority: item.priority }, req);
+    res.status(201).json(item);
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Failed to create announcement' });
+  }
+});
+
+apiRouter.patch('/system/announcements/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { updates, actor } = req.body;
+    const verifiedAdmin = await verifyExpressAdminActor(actor);
+    if (!verifiedAdmin) {
+      return res.status(403).json({ error: 'Only active System Administrators can update announcements.' });
+    }
+    const row = await db.prepare("SELECT * FROM audit_logs WHERE entity_type = '__system_announcement' AND entity_id = ? LIMIT 1").get(id) as any;
+    if (!row) return res.status(404).json({ error: 'Announcement not found' });
+    const existing = JSON.parse(row.details_json || '{}');
+    const updated = { ...existing, ...updates, id, updated_at: new Date().toISOString() };
+    await db.prepare('UPDATE audit_logs SET details_json = ? WHERE id = ?').run(JSON.stringify(updated), row.id);
+    await logAudit(verifiedAdmin.id, verifiedAdmin.email, verifiedAdmin.role, 'UPDATE_ANNOUNCEMENT', 'system', id, { is_active: updated.is_active }, req);
+    res.json(updated);
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Failed to update announcement' });
+  }
+});
+
+apiRouter.delete('/system/announcements/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const verifiedAdmin = await verifyExpressAdminActor(req.body?.actor);
+    if (!verifiedAdmin) {
+      return res.status(403).json({ error: 'Only active System Administrators can delete announcements.' });
+    }
+    await db.prepare("DELETE FROM audit_logs WHERE entity_type = '__system_announcement' AND entity_id = ?").run(id);
+    await logAudit(verifiedAdmin.id, verifiedAdmin.email, verifiedAdmin.role, 'DELETE_ANNOUNCEMENT', 'system', id, { id }, req);
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Failed to delete announcement' });
+  }
+});
+

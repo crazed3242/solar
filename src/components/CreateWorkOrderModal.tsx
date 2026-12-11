@@ -1,6 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { X, Wrench, ShieldAlert, Calendar } from 'lucide-react';
-import { Equipment, User, MaintenanceType, WorkOrderPriority, isEmployeeRole, isDispatcherRole } from '../types';
+import { X, Wrench } from 'lucide-react';
+import {
+  Equipment,
+  User,
+  WorkOrderPriority,
+  OPERATIONAL_IMPACT_OPTIONS,
+  isEmployeeRole,
+  isDispatcherRole,
+} from '../types';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { getPHTDateString } from '../utils/formatters';
@@ -8,14 +15,12 @@ import { getPHTDateString } from '../utils/formatters';
 interface CreateWorkOrderModalProps {
   onClose: () => void;
   onSuccess: () => void;
-  initialType?: MaintenanceType;
   initialEquipmentId?: number;
 }
 
 export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
   onClose,
   onSuccess,
-  initialType = 'corrective',
   initialEquipmentId,
 }) => {
   const { currentUser } = useAuth();
@@ -25,11 +30,10 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   // Form
-  const [type, setType] = useState<MaintenanceType>(initialType);
   const [equipmentId, setEquipmentId] = useState<number | ''>(initialEquipmentId || '');
   const [priority, setPriority] = useState<WorkOrderPriority>('medium');
   const [problemDescription, setProblemDescription] = useState('');
-  const [operationalImpact, setOperationalImpact] = useState('');
+  const [operationalImpact, setOperationalImpact] = useState<string>(OPERATIONAL_IMPACT_OPTIONS[1]);
   const [plantSection, setPlantSection] = useState('');
   const [location, setLocation] = useState('');
   const [assignedTechnicianId, setAssignedTechnicianId] = useState<number | ''>('');
@@ -105,7 +109,6 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
 
     try {
       await api.createWorkOrder({
-        type,
         equipment_id: equipmentId,
         problem_description: problemDescription,
         operational_impact: operationalImpact,
@@ -133,16 +136,14 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 bg-[#FAF9F6] dark:bg-[#1D1C19] border-b border-[#EFECE6] dark:border-[#2A2824]">
           <div className="flex items-center gap-3">
-            <div className={`p-2 rounded-xl border ${
-              type === 'corrective'
-                ? 'bg-[#FDF2F2] dark:bg-[#2D1616] text-[#B42318] dark:text-[#FCA5A5] border-[#F5C6C4] dark:border-[#522525]'
-                : 'bg-[#EFF5FF] dark:bg-[#142238] text-[#1E4E8C] dark:text-[#93C5FD] border-[#C9DDFB] dark:border-[#243D63]'
-            }`}>
+            <div className="p-2 rounded-xl border bg-[#FEF7EC] dark:bg-[#2B1F11] text-[#9A4E0B] dark:text-[#F6B966] border-[#F4D9B0] dark:border-[#4D3418]">
               <Wrench className="w-4 h-4" />
             </div>
             <div>
               <h3 className="font-serif font-semibold text-lg text-[#191815] dark:text-[#F3F1EB]">Create New Work Order</h3>
-              <p className="text-xs text-[#5C5A54] dark:text-[#B4AFA6]">Initiate corrective repair or preventive maintenance job</p>
+              <p className="text-xs text-[#5C5A54] dark:text-[#B4AFA6]">
+                Dispatch a plant maintenance job — utilities classify Corrective vs. Preventive upon completion
+              </p>
             </div>
           </div>
           <button
@@ -161,48 +162,6 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
 
         {/* Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs overflow-y-auto max-h-[75vh]">
-          {/* Maintenance Type Selector */}
-          <div>
-            <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1.5">Maintenance Type *</label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setType('corrective')}
-                className={`p-3.5 rounded-xl border text-left flex items-start gap-3 transition-colors cursor-pointer ${
-                  type === 'corrective'
-                    ? 'bg-[#FDF2F2] dark:bg-[#2D1616] border-[#F5C6C4] dark:border-[#522525] text-[#B42318] dark:text-[#FCA5A5]'
-                    : 'bg-[#FAF9F6] dark:bg-[#1D1C19] border-[#EFECE6] dark:border-[#2A2824] text-[#5C5A54] dark:text-[#B4AFA6] hover:border-[#DFDDD5] dark:hover:border-[#4A463F]'
-                }`}
-              >
-                <ShieldAlert className={`w-4 h-4 mt-0.5 shrink-0 ${type === 'corrective' ? 'text-[#B42318] dark:text-[#FCA5A5]' : 'text-[#85827A] dark:text-[#8C877E]'}`} />
-                <div>
-                  <div className="font-semibold text-xs text-[#191815] dark:text-[#F3F1EB]">Corrective Maintenance</div>
-                  <div className="text-[11px] text-[#5C5A54] dark:text-[#B4AFA6] mt-0.5 leading-snug">
-                    Equipment breakdown, fault alarm, or unexpected failure repair
-                  </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setType('preventive')}
-                className={`p-3.5 rounded-xl border text-left flex items-start gap-3 transition-colors cursor-pointer ${
-                  type === 'preventive'
-                    ? 'bg-[#EFF5FF] dark:bg-[#142238] border-[#C9DDFB] dark:border-[#243D63] text-[#1E4E8C] dark:text-[#93C5FD]'
-                    : 'bg-[#FAF9F6] dark:bg-[#1D1C19] border-[#EFECE6] dark:border-[#2A2824] text-[#5C5A54] dark:text-[#B4AFA6] hover:border-[#DFDDD5] dark:hover:border-[#4A463F]'
-                }`}
-              >
-                <Calendar className={`w-4 h-4 mt-0.5 shrink-0 ${type === 'preventive' ? 'text-[#1E4E8C] dark:text-[#93C5FD]' : 'text-[#85827A] dark:text-[#8C877E]'}`} />
-                <div>
-                  <div className="font-semibold text-xs text-[#191815] dark:text-[#F3F1EB]">Preventive Maintenance</div>
-                  <div className="text-[11px] text-[#5C5A54] dark:text-[#B4AFA6] mt-0.5 leading-snug">
-                    Scheduled inspection, IV curve tracing, thermal scans &amp; servicing
-                  </div>
-                </div>
-              </button>
-            </div>
-          </div>
-
           {/* Equipment Asset Picker */}
           <div>
             <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1">Target Solar Equipment *</label>
@@ -294,15 +253,23 @@ export const CreateWorkOrderModal: React.FC<CreateWorkOrderModalProps> = ({
           {/* Operational Impact */}
           <div>
             <label className="block text-[#5C5A54] dark:text-[#B4AFA6] font-medium text-xs mb-1">
-              Operational &amp; Generation Impact
+              Operational Impact *
             </label>
-            <input
-              type="text"
+            <select
+              required
               value={operationalImpact}
               onChange={(e) => setOperationalImpact(e.target.value)}
-              placeholder="e.g. 50kW array string offline, loss of 250 kWh daily generation"
-              className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] placeholder-[#9B978F] dark:placeholder-[#6E6A63] text-xs focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
-            />
+              className="w-full px-3 py-2 bg-white dark:bg-[#22211E] border border-[#DFDDD5] dark:border-[#3A3731] rounded-lg text-[#191815] dark:text-[#F3F1EB] text-xs focus:outline-none focus:border-[#191815] dark:focus:border-[#B4AFA6]"
+            >
+              {OPERATIONAL_IMPACT_OPTIONS.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-[#85827A] dark:text-[#8C877E] mt-1">
+              Classifies how this issue or task affects plant operation for tracking in Reports.
+            </p>
           </div>
 
           {/* Dates */}

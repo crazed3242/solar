@@ -9,8 +9,10 @@ import {
   History,
   ShieldAlert,
   CalendarDays,
-  DatabaseZap,
   MapPin,
+  Activity,
+  FileCheck2,
+  Settings,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -19,6 +21,8 @@ interface SidebarProps {
   onTabChange: (tab: string) => void;
   isOpen: boolean;
   onClose: () => void;
+  siteName?: string;
+  facilityLocation?: string;
 }
 
 interface NavItem {
@@ -32,6 +36,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onTabChange,
   isOpen,
   onClose,
+  siteName,
+  facilityLocation,
 }) => {
   const { currentUser } = useAuth();
   const isAdmin = currentUser?.role === 'admin';
@@ -39,15 +45,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isSiteEngineer = currentUser?.role === 'site_engineer';
 
   const adminNavItems: NavItem[] = [
-    { id: 'dashboard', label: 'Admin Command', icon: LayoutDashboard },
+    { id: 'dashboard', label: 'Monitoring', icon: Activity },
     { id: 'users', label: 'User Management', icon: Users },
-    { id: 'issue_reports', label: 'Issue & Error Reports', icon: ShieldAlert },
-    { id: 'audit', label: 'Login & Audit Logs', icon: History },
-    { id: 'daily_activity', label: 'Daily Activity Monitor', icon: CalendarDays },
-    { id: 'work_orders', label: 'Work Orders Overview', icon: ClipboardList },
-    { id: 'equipment', label: 'Equipment & History', icon: Cpu },
-    { id: 'reports', label: 'Reports & Analytics', icon: FileBarChart },
-    { id: 'acid_compliance', label: 'ACID Compliance Suite', icon: DatabaseZap },
+    { id: 'content_management', label: 'Content Management', icon: FileCheck2 },
+    { id: 'security', label: 'Security', icon: ShieldAlert },
+    { id: 'reports', label: 'Reports', icon: FileBarChart },
+    { id: 'system_management', label: 'System Management', icon: Settings },
+    { id: 'audit', label: 'Activity Logs', icon: History },
   ];
 
   const siteEngineerNavItems: NavItem[] = [
@@ -149,9 +153,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="px-4 py-3.5 border-t border-[#E6E4DD] dark:border-[#302E2A]">
           <div className="flex items-start gap-2 text-xs text-[#5C5A54] dark:text-[#B4AFA6]">
             <MapPin className="w-3.5 h-3.5 text-[#85827A] dark:text-[#8C877E] shrink-0 mt-0.5" />
-            <div className="leading-snug">
-              <div className="font-medium text-[#191815] dark:text-[#F3F1EB]">Kirahon Solar Facility</div>
-              <div className="text-[11px] text-[#85827A] dark:text-[#8C877E]">Misamis Oriental, PH</div>
+            <div className="leading-snug min-w-0">
+              <div className="font-medium text-[#191815] dark:text-[#F3F1EB] truncate">
+                {siteName || 'Kirahon Solar Facility'}
+              </div>
+              <div className="text-[11px] text-[#85827A] dark:text-[#8C877E] truncate">
+                {facilityLocation || 'Misamis Oriental, PH'}
+              </div>
             </div>
           </div>
         </div>

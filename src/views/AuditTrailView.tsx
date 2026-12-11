@@ -7,6 +7,7 @@ import {
   Trash2,
   AlertTriangle,
   CheckCircle2,
+  ShieldAlert,
 } from 'lucide-react';
 import { AuditLogItem } from '../types';
 import { api } from '../services/api';
@@ -98,10 +99,10 @@ export const AuditTrailView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E6E4DD] dark:border-[#302E2A]">
         <div>
           <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#191815] dark:text-[#F3F1EB] tracking-tight">
-            System Audit Trail & Login Activity
+            Activity Logs
           </h1>
           <p className="text-sm text-[#5C5A54] dark:text-[#B4AFA6] mt-1">
-            Monitor who signed in, account requests, work order transitions, and manage audit entries.
+            Track actions performed by users and administrators across accounts, content moderation, security, and settings.
           </p>
         </div>
 
@@ -189,7 +190,20 @@ export const AuditTrailView: React.FC = () => {
             }`}
           >
             <User className="w-3.5 h-3.5" />
-            {actionFilter === 'USER_LOGIN' ? 'Showing: User Logins Only' : 'Filter: Who Logged In'}
+            {actionFilter === 'USER_LOGIN' ? 'Showing: User Logins' : 'User Logins'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActionFilter(actionFilter === 'FAILED_LOGIN' ? 'all' : 'FAILED_LOGIN')}
+            className={`px-3 py-2 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              actionFilter === 'FAILED_LOGIN'
+                ? 'bg-[#B42318] text-white border-[#B42318]'
+                : 'bg-white dark:bg-[#22211E] text-[#191815] dark:text-[#F3F1EB] border-[#DFDDD5] dark:border-[#3A3731] hover:bg-[#F5F4F0] dark:hover:bg-[#2C2A27]'
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5" />
+            {actionFilter === 'FAILED_LOGIN' ? 'Showing: Failed Logins' : 'Failed Logins'}
           </button>
 
           <select
@@ -199,10 +213,13 @@ export const AuditTrailView: React.FC = () => {
           >
             <option value="all">All Entity Types</option>
             <option value="users">users</option>
+            <option value="security">security</option>
+            <option value="maintenance_reports">maintenance_reports</option>
+            <option value="issue_reports">issue_reports</option>
+            <option value="system">system</option>
             <option value="work_orders">work_orders</option>
             <option value="equipment">equipment</option>
             <option value="parts_inventory">parts_inventory</option>
-            <option value="system">system</option>
           </select>
         </div>
 

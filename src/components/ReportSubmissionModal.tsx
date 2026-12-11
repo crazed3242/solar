@@ -9,9 +9,11 @@ import {
   CheckCircle2,
   AlertTriangle,
   Upload,
-  Image as ImageIcon
+  Image as ImageIcon,
+  ShieldAlert,
+  Calendar
 } from 'lucide-react';
-import { WorkOrder, PartInventory } from '../types';
+import { WorkOrder, PartInventory, MaintenanceType, isMaintenanceTypeConfirmed } from '../types';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { formatCurrency, getPHTDateString } from '../utils/formatters';
@@ -45,6 +47,9 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
 
   // Form State
   const todayStr = getPHTDateString(0);
+  const [maintenanceType, setMaintenanceType] = useState<MaintenanceType | ''>(
+    isMaintenanceTypeConfirmed(workOrder) ? workOrder.type : ''
+  );
   const [workDate, setWorkDate] = useState(todayStr);
   const [startTime, setStartTime] = useState('08:30');
   const [endTime, setEndTime] = useState('13:30');
@@ -53,7 +58,6 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
   const [inspectionFindings, setInspectionFindings] = useState('');
   const [rootCause, setRootCause] = useState(workOrder.root_cause_confirmed || '');
   const [repairProcedures, setRepairProcedures] = useState('');
-  const [actionsPerformed, setActionsPerformed] = useState('');
   const [finalResult, setFinalResult] = useState('Equipment tested and fully functional. Operational grid export restored.');
   const [equipmentRestored, setEquipmentRestored] = useState(true);
   const [restorationTime, setRestorationTime] = useState(`${todayStr} 13:30:00`);
@@ -90,6 +94,9 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
 
         const existingReport = workOrder.report || detailedWo?.report;
         if (existingReport) {
+          if (workOrder.type === 'corrective' || workOrder.type === 'preventive') {
+            setMaintenanceType(workOrder.type);
+          }
           if (existingReport.work_date) setWorkDate(existingReport.work_date);
           if (existingReport.start_time) setStartTime(existingReport.start_time);
           if (existingReport.end_time) setEndTime(existingReport.end_time);
@@ -99,8 +106,9 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
           if (existingReport.identified_problem) setIdentifiedProblem(existingReport.identified_problem);
           if (existingReport.inspection_findings) setInspectionFindings(existingReport.inspection_findings);
           if (existingReport.root_cause) setRootCause(existingReport.root_cause);
-          if (existingReport.repair_procedures) setRepairProcedures(existingReport.repair_procedures);
-          if (existingReport.actions_performed) setActionsPerformed(existingReport.actions_performed);
+          if (existingReport.repair_procedures || existingReport.actions_performed) {
+            setRepairProcedures(existingReport.repair_procedures || existingReport.actions_performed || '');
+          }
           if (existingReport.final_result) setFinalResult(existingReport.final_result);
           if (existingReport.equipment_restored !== undefined && existingReport.equipment_restored !== null) {
             setEquipmentRestored(Boolean(existingReport.equipment_restored));
@@ -267,6 +275,11 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
       }
     }
 
+    if (!maintenanceType) {
+      setError('Please select the Maintenance Type performed (Corrective or Preventive) before submitting.');
+      return;
+    }
+
     const parsedLabor = parseFloat(totalLaborHours);
     const parsedDowntime = parseFloat(downtimeHours || '0');
     if (Number.isNaN(parsedLabor) || parsedLabor < 0) {
@@ -283,6 +296,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
     try {
       await api.submitMaintenanceReport(workOrder.id, {
         technician_id: currentUser?.id,
+        maintenance_type: maintenanceType,
         work_date: workDate,
         start_time: startTime,
         end_time: endTime,
@@ -291,7 +305,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
         inspection_findings: inspectionFindings || 'Inspected per standard procedures',
         root_cause: rootCause || 'Mechanical/Thermal wear and tear',
         repair_procedures: repairProcedures,
-        actions_performed: actionsPerformed || repairProcedures,
+        actions_performed: repairProcedures,
         final_result: finalResult,
         equipment_restored: equipmentRestored ? 1 : 0,
         restoration_time: restorationTime,
@@ -353,6 +367,70 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-6 flex-1 text-xs">
+          {/* Section 0: Maintenance Type Classification (Confirmed by Utilities on Site) */}
+          <div className="space-y-2.5">
+            <div>
+              <h4 className="font-serif text-sm font-semibold text-[#191815] dark:text-[#F3F1EB] flex items-center gap-2">
+                <Wrench className="w-4 h-4 text-[#9A4E0B] dark:text-[#F6B966]" /> Maintenance Type Performed *
+              </h4>
+              <p className="text-[11px] text-[#85827A] dark:text-[#8C877E] mt-0.5">
+                Classify the actual maintenance performed on-site after inspecting the equipment.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setMaintenanceType('corrective');
+                  setError(null);
+                }}
+                className={`p-3.5 rounded-xl border text-left flex items-start gap-3 transition-colors cursor-pointer ${
+                  maintenanceType === 'corrective'
+                    ? 'bg-[#FDF2F2] dark:bg-[#2D1616] border-[#F5C6C4] dark:border-[#522525] text-[#B42318] dark:text-[#FCA5A5] ring-1 ring-[#B42318]/25'
+                    : 'bg-[#FAF9F6] dark:bg-[#1D1C19] border-[#EFECE6] dark:border-[#2A2824] text-[#5C5A54] dark:text-[#B4AFA6] hover:border-[#DFDDD5] dark:hover:border-[#4A463F]'
+                }`}
+              >
+                <ShieldAlert
+                  className={`w-4 h-4 mt-0.5 shrink-0 ${
+                    maintenanceType === 'corrective' ? 'text-[#B42318] dark:text-[#FCA5A5]' : 'text-[#85827A] dark:text-[#8C877E]'
+                  }`}
+                />
+                <div>
+                  <div className="font-semibold text-xs text-[#191815] dark:text-[#F3F1EB]">Corrective Maintenance</div>
+                  <div className="text-[11px] text-[#5C5A54] dark:text-[#B4AFA6] mt-0.5 leading-snug">
+                    Equipment breakdown, fault alarm, part replacement, or unexpected repair
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMaintenanceType('preventive');
+                  setError(null);
+                }}
+                className={`p-3.5 rounded-xl border text-left flex items-start gap-3 transition-colors cursor-pointer ${
+                  maintenanceType === 'preventive'
+                    ? 'bg-[#EFF5FF] dark:bg-[#142238] border-[#C9DDFB] dark:border-[#243D63] text-[#1E4E8C] dark:text-[#93C5FD] ring-1 ring-[#1E4E8C]/25'
+                    : 'bg-[#FAF9F6] dark:bg-[#1D1C19] border-[#EFECE6] dark:border-[#2A2824] text-[#5C5A54] dark:text-[#B4AFA6] hover:border-[#DFDDD5] dark:hover:border-[#4A463F]'
+                }`}
+              >
+                <Calendar
+                  className={`w-4 h-4 mt-0.5 shrink-0 ${
+                    maintenanceType === 'preventive' ? 'text-[#1E4E8C] dark:text-[#93C5FD]' : 'text-[#85827A] dark:text-[#8C877E]'
+                  }`}
+                />
+                <div>
+                  <div className="font-semibold text-xs text-[#191815] dark:text-[#F3F1EB]">Preventive Maintenance</div>
+                  <div className="text-[11px] text-[#5C5A54] dark:text-[#B4AFA6] mt-0.5 leading-snug">
+                    Routine inspection, panel/terminal cleaning, tightening, thermal scan, or servicing
+                  </div>
+                </div>
+              </button>
+            </div>
+          </div>
+
           {/* Section 1: Work Schedule & Labor Hours */}
           <div className="space-y-2.5">
             <h4 className="font-serif text-sm font-semibold text-[#191815] dark:text-[#F3F1EB] flex items-center gap-2">
@@ -752,7 +830,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
           {/* Footer Submit Bar */}
           <div className="pt-4 border-t border-[#EFECE6] dark:border-[#2A2824] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-[11px] text-[#85827A] dark:text-[#8C877E]">
-              Submission triggers atomic inventory deduction and moves work order to Admin Review queue.
+              Submission triggers atomic inventory deduction and moves work order to Manager Review queue.
             </div>
 
             <div className="flex items-center justify-end gap-2 shrink-0">
@@ -769,7 +847,7 @@ export const ReportSubmissionModal: React.FC<ReportSubmissionModalProps> = ({
                 disabled={loading}
                 className="px-5 py-2 rounded-lg bg-[#156B3E] hover:bg-[#115732] disabled:opacity-50 text-white font-medium text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
               >
-                {loading ? 'Committing Transaction...' : 'Submit Report for Admin Review'}
+                {loading ? 'Committing Transaction...' : 'Submit Report for Review'}
               </button>
             </div>
           </div>
